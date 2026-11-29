@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -51,7 +52,7 @@ func (r *packageFeedResource) Schema(_ context.Context, _ resource.SchemaRequest
 	resp.Schema = schema.Schema{
 		Description: "A package feed (apk repository). The feeds endpoint has no update, so changing name or url replaces the resource.",
 		Attributes: map[string]schema.Attribute{
-			"id":      computedIDAttribute(),
+			"id":      computedNameIDAttribute("feed"),
 			"managed": managedAttribute(),
 			"name": schema.StringAttribute{
 				Required:      true,
@@ -72,8 +73,12 @@ func (r *packageFeedResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Description: "Whether the feed is enabled.",
 			},
 			"update_status": schema.StringAttribute{
-				Computed:    true,
-				Description: "Status of the last feed update.",
+				Computed: true,
+				Description: "Status of the `apk update` that uapi ran after the create: `ok` when it refreshed every feed, " +
+					"otherwise why it failed. uapi returns it only to the create, so the value stays as the create set it. " +
+					"An imported feed reads null. A feed that an older provider refreshed also stays null, " +
+					"because uapi does not return the value again.",
+				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 		},
 	}
@@ -86,7 +91,19 @@ func (r *packageFeedResource) read(_ context.Context, obj map[string]any, m *pac
 	m.URL = strVal(obj, "url")
 	m.Filename = strVal(obj, "filename")
 	m.Enabled = boolVal(obj, "enabled")
-	m.UpdateStatus = strVal(obj, "update_status")
+	// uapi returns update_status to the create only: a read keeps the value of the create.
+	if s := strVal(obj, "update_status"); !s.IsNull() || m.UpdateStatus.IsUnknown() {
+		m.UpdateStatus = s
+	}
+}
+
+// The create succeeds either way: uapi writes the feed file before the apk update.
+func feedUpdateWarning(status types.String, d *diag.Diagnostics) {
+	if s := status.ValueString(); s != "" && s != "ok" {
+		d.AddWarning("The apk update after the feed create failed",
+			"uapi wrote the feed file, but the apk update that followed did not refresh every feed: "+s+". "+
+				"A uapi_package install runs apk update again when its first try fails.")
+	}
 }
 
 func (r *packageFeedResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -102,6 +119,7 @@ func (r *packageFeedResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	r.read(ctx, obj, &plan)
+	feedUpdateWarning(plan.UpdateStatus, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 

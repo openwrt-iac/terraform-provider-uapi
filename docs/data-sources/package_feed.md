@@ -3,18 +3,18 @@
 page_title: "uapi_package_feed Data Source - uapi"
 subcategory: ""
 description: |-
-  Look up a package feed by id.
+  Look up a package feed by name.
 ---
 
 # uapi_package_feed (Data Source)
 
-Look up a package feed by id.
+Look up a package feed by name.
 
 ## Example Usage
 
 ```terraform
 data "uapi_package_feed" "custom" {
-  id = "f_01HX0000000000000000000000"
+  id = "custom"
 }
 ```
 
@@ -23,7 +23,7 @@ data "uapi_package_feed" "custom" {
 
 ### Required
 
-- `id` (String) Resource id to look up.
+- `id` (String) The feed name to look up: uapi uses the name as the id.
 
 ### Read-Only
 
@@ -31,5 +31,5 @@ data "uapi_package_feed" "custom" {
 - `filename` (String) Feed list filename on the router.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
 - `name` (String) Feed name.
-- `update_status` (String) Status of the last feed update.
+- `update_status` (String, Deprecated) Always null: uapi returns the status of the apk update only to the create of the feed. Read `update_status` of the `uapi_package_feed` resource instead.
 - `url` (String) HTTP(S) URL of the package repository.

@@ -27,7 +27,7 @@ resource "uapi_package" "curl" {
 
 ### Read-Only
 
-- `id` (String) Stable resource id assigned by uapi (a prefixed ULID).
+- `id` (String) Resource id: uapi uses the package name as the id.
 - `installed` (Boolean) Whether the package is installed.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
 - `pre_existed` (Boolean) Whether the package was already installed before Terraform managed it. When true, `terraform destroy` does NOT uninstall it (it was not installed by this resource).

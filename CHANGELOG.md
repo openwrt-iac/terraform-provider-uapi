@@ -27,6 +27,11 @@ line). Format follows Keep a Changelog.
   dot: dnsmasq reads the name the same way without it. A stored name with a final dot still
   reads, and a plan that does not change `name` still applies. (#77)
 
+### Deprecated
+- `update_status` of `data.uapi_package_feed` is always null: uapi returns it only to the
+  create of a feed. Read `update_status` of the `uapi_package_feed` resource. A later major
+  version removes the attribute. (#75)
+
 ### Fixed
 - **A uapi error shows its request id.** The provider now prints the `request_id` of a
   uapi error envelope under the message. `recent_errors` of `data.uapi_diagnostics` keeps
@@ -42,6 +47,15 @@ line). Format follows Keep a Changelog.
   the client no longer closes a slow write at the same moment the server would answer.
   A write whose answer does not come, such as one that cuts the link to the router, now
   holds the first interrupt for up to 90 s. A second interrupt stops Terraform at once.
+- **`uapi_package_feed.update_status` keeps the status of the create, and a failed
+  `apk update` shows a warning.** uapi returns `update_status` only to the create of a
+  feed, so the first refresh set it to null, and a failed `apk update` after the create
+  passed unseen. A read now keeps the value of the create, and the create warns when it
+  is not `ok`. A feed that an older provider refreshed keeps its null, because uapi does
+  not return the value again. (#75)
+- **The docs give the right id for `uapi_package_feed` and `uapi_package`.** uapi uses the
+  name as the id, but the docs said that uapi assigns a prefixed ULID, and the feed
+  examples imported and looked up such an id, which uapi answers with a 404. (#76)
 
 ## [4.0.0] - 2026-11-24
 

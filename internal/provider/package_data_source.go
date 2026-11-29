@@ -30,7 +30,7 @@ func (d *packageDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 	resp.Schema = dsschema.Schema{
 		Description: "Look up an installed package by name.",
 		Attributes: map[string]dsschema.Attribute{
-			"id":        dsIDAttribute(),
+			"id":        dsNameIDAttribute("package"),
 			"managed":   dsManagedAttribute(),
 			"name":      dsComputedString("apk package name."),
 			"version":   dsComputedString("Installed apk version, such as `3.0.0-r1`."),

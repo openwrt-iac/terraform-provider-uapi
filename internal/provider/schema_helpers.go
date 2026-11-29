@@ -23,6 +23,12 @@ func computedIDAttribute() schema.StringAttribute {
 	}
 }
 
+func computedNameIDAttribute(what string) schema.StringAttribute {
+	a := computedIDAttribute()
+	a.Description = "Resource id: uapi uses the " + what + " name as the id."
+	return a
+}
+
 // optionalComputedIDAttribute is the id of a collection resource: settable at
 // create to pick the uci section name (uapi >= 2.2.0), otherwise server-assigned.
 // RequiresReplace because the section name is create-only (a rename is a new

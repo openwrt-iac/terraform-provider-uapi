@@ -51,7 +51,7 @@ func (r *packageResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	resp.Schema = schema.Schema{
 		Description: "An installed apk package. The packages endpoint has no update, so changing name replaces the resource.",
 		Attributes: map[string]schema.Attribute{
-			"id":      computedIDAttribute(),
+			"id":      computedNameIDAttribute("package"),
 			"managed": managedAttribute(),
 			"name": schema.StringAttribute{
 				Required:      true,

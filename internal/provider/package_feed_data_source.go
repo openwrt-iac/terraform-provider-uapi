@@ -28,15 +28,21 @@ func (d *packageFeedDataSource) Configure(_ context.Context, req datasource.Conf
 
 func (d *packageFeedDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dsschema.Schema{
-		Description: "Look up a package feed by id.",
+		Description: "Look up a package feed by name.",
 		Attributes: map[string]dsschema.Attribute{
-			"id":            dsIDAttribute(),
-			"managed":       dsManagedAttribute(),
-			"name":          dsComputedString("Feed name."),
-			"url":           dsComputedString("HTTP(S) URL of the package repository."),
-			"filename":      dsComputedString("Feed list filename on the router."),
-			"enabled":       dsComputedBool("Whether the feed is enabled."),
-			"update_status": dsComputedString("Status of the last feed update."),
+			"id":       dsNameIDAttribute("feed"),
+			"managed":  dsManagedAttribute(),
+			"name":     dsComputedString("Feed name."),
+			"url":      dsComputedString("HTTP(S) URL of the package repository."),
+			"filename": dsComputedString("Feed list filename on the router."),
+			"enabled":  dsComputedBool("Whether the feed is enabled."),
+			"update_status": dsschema.StringAttribute{
+				Computed: true,
+				Description: "Always null: uapi returns the status of the apk update only to the create of the feed. " +
+					"Read `update_status` of the `uapi_package_feed` resource instead.",
+				DeprecationMessage: "Always null, because uapi returns update_status only to the create of the feed. " +
+					"Use update_status of the uapi_package_feed resource. A later major version removes this attribute.",
+			},
 		},
 	}
 }
