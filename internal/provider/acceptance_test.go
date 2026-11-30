@@ -1067,6 +1067,65 @@ resource "uapi_network_interface" "clr" {
 	})
 }
 
+// instance of dhcp/hosts, dhcp/domains and dhcp/cnames is clear-on-omit as of uapi 4.1.0:
+// removing it from the configuration must leave it out of the PUT, so uapi removes it.
+func TestAccDhcpInstanceClearOnOmit(t *testing.T) {
+	m := newMockUAPI()
+	defer m.Close()
+	cfg := func(instance string) string {
+		return providerHCL(m.URL) + fmt.Sprintf(`
+resource "uapi_dhcp_host" "h" {
+  id       = "clrhost"
+  ip       = "192.168.9.20"
+  macs     = ["02:00:00:00:00:20"]
+  %[1]s
+}
+resource "uapi_dhcp_domain" "d" {
+  id       = "clrdomain"
+  name     = "clr.lan"
+  ip       = "192.168.9.21"
+  %[1]s
+}
+resource "uapi_dhcp_cname" "c" {
+  id       = "clrcname"
+  cname    = "alias.lan"
+  target   = "clr.lan"
+  %[1]s
+}`, instance)
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: accProviders(),
+		Steps: []resource.TestStep{
+			{
+				Config: cfg(`instance = "lan_dns"`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					m.checkStored("/dhcp/hosts", "clrhost", "instance", "lan_dns"),
+					m.checkStored("/dhcp/domains", "clrdomain", "instance", "lan_dns"),
+					m.checkStored("/dhcp/cnames", "clrcname", "instance", "lan_dns"),
+				),
+			},
+			{
+				Config: cfg(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("uapi_dhcp_host.h", plancheck.ResourceActionUpdate),
+						plancheck.ExpectResourceAction("uapi_dhcp_domain.d", plancheck.ResourceActionUpdate),
+						plancheck.ExpectResourceAction("uapi_dhcp_cname.c", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckNoResourceAttr("uapi_dhcp_host.h", "instance"),
+					resource.TestCheckNoResourceAttr("uapi_dhcp_domain.d", "instance"),
+					resource.TestCheckNoResourceAttr("uapi_dhcp_cname.c", "instance"),
+					m.checkStored("/dhcp/hosts", "clrhost", "instance", nil),
+					m.checkStored("/dhcp/domains", "clrdomain", "instance", nil),
+					m.checkStored("/dhcp/cnames", "clrcname", "instance", nil),
+				),
+			},
+		},
+	})
+}
+
 // Renumbering an interface must not fail the apply. `ipaddr` is derived by uapi
 // from the first `ipaddrs` entry, so a plan that carries the prior `ipaddr`
 // forward while `ipaddrs` changes ends in "Provider produced inconsistent result

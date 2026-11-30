@@ -59,7 +59,7 @@ func (r *dhcpHostResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"dns":       optionalComputedBool("uci option dns."),
 			"duid":      optionalComputedString("uci option duid."),
 			"hostid":    optionalComputedString("uci option hostid."),
-			"instance":  optionalComputedString("uci option instance."),
+			"instance":  optionalString("The `uapi_dhcp_dnsmasq` section (instance) that serves this reservation. Unset, every instance does. From uapi 4.1.0, removing it from the configuration removes it from the router, including a value that LuCI or another tool set."),
 			"ip":        optionalComputedString("uci option ip."),
 			"leasetime": optionalComputedString("uci option leasetime."),
 			"macs":      optionalComputedStringList("MAC addresses for this reservation, one per entry (the uci `list mac`). From uapi 3.2.0, an option or a list entry that holds several MACs separated by spaces reads as one entry per MAC, as dnsmasq gets them. uapi refuses an entry with a space, so list each MAC as its own entry. From uapi 3.3.0, an octet can be `*`, which dnsmasq matches against any value, as in `00:11:22:33:44:*`; odhcpd skips the whole host when it cannot parse one of its MACs, as it cannot parse one with `*`, so it then gives this host no lease, not even for its duid."),

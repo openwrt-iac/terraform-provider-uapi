@@ -12,7 +12,16 @@ line). Format follows Keep a Changelog.
   CNAME tab) of dnsmasq, from uapi's `dhcp/domains` and `dhcp/cnames`. Both need
   uapi 4.1.0 or later. uapi checks the names, so a final dot, a wildcard alias, an alias
   that points to itself or one that another section gives to the same instance fails the
-  apply with a 422. (#77)
+  apply with a 422. `instance` is plain Optional and clears on omit: removing it from the
+  configuration removes it from the router, and the record goes to every dnsmasq instance
+  again. (#77)
+
+### Changed
+- **`uapi_dhcp_host.instance` clears on omit** (uapi #503). It was Optional + Computed,
+  so removing it from the configuration kept the stored value. It is now plain Optional:
+  an `instance` that the configuration does not set plans to null, and the apply removes
+  it from the router, including one that LuCI or another tool set. Set `instance` in the
+  configuration to keep such a value. (#77)
 
 ### Fixed
 - **A uapi error shows its request id.** The provider now prints the `request_id` of a

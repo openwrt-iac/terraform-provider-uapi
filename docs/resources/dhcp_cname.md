@@ -30,7 +30,7 @@ resource "uapi_dhcp_cname" "example" {
 ### Optional
 
 - `id` (String) Resource id. Set it at create to choose the uci section name (e.g. `lan`); omit it to let uapi assign a prefixed ULID. Create-only: changing it forces replacement.
-- `instance` (String) The `uapi_dhcp_dnsmasq` section (instance) that answers this alias. Unset, every instance does. uapi refuses a name that matches no instance. unbound ignores it, and LuCI's form does not show it.
+- `instance` (String) The `uapi_dhcp_dnsmasq` section (instance) that answers this alias. Unset, every instance does. uapi refuses a name that matches no instance. unbound ignores it, and LuCI's form does not show it. Removing it from the configuration removes it from the router, and the record goes to every instance again (uapi 4.1.0 and later).
 
 ### Read-Only
 

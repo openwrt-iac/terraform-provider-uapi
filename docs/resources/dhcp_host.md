@@ -27,7 +27,7 @@ resource "uapi_dhcp_host" "example" {
 - `duid` (String) uci option duid.
 - `hostid` (String) uci option hostid.
 - `id` (String) Resource id. Set it at create to choose the uci section name (e.g. `lan`); omit it to let uapi assign a prefixed ULID. Create-only: changing it forces replacement.
-- `instance` (String) uci option instance.
+- `instance` (String) The `uapi_dhcp_dnsmasq` section (instance) that serves this reservation. Unset, every instance does. From uapi 4.1.0, removing it from the configuration removes it from the router, including a value that LuCI or another tool set.
 - `ip` (String) uci option ip.
 - `leasetime` (String) uci option leasetime.
 - `macs` (List of String) MAC addresses for this reservation, one per entry (the uci `list mac`). From uapi 3.2.0, an option or a list entry that holds several MACs separated by spaces reads as one entry per MAC, as dnsmasq gets them. uapi refuses an entry with a space, so list each MAC as its own entry. From uapi 3.3.0, an octet can be `*`, which dnsmasq matches against any value, as in `00:11:22:33:44:*`; odhcpd skips the whole host when it cannot parse one of its MACs, as it cannot parse one with `*`, so it then gives this host no lease, not even for its duid.

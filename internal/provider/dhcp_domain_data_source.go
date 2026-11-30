@@ -34,7 +34,7 @@ func (d *dhcpDomainDataSource) Schema(_ context.Context, _ datasource.SchemaRequ
 			"id":       dsIDAttribute(),
 			"managed":  dsManagedAttribute(),
 			"etag":     dsComputedString("Opaque ETag of the resource's current state."),
-			"instance": dsComputedString("The `uapi_dhcp_dnsmasq` section (instance) whose hosts file gets this record. Unset, every instance gets it. uapi refuses a name that matches no instance. unbound ignores it, and LuCI's form does not show it."),
+			"instance": dsComputedString("The `uapi_dhcp_dnsmasq` section (instance) whose hosts file gets this record. Unset, every instance gets it. uapi refuses a name that matches no instance. unbound ignores it, and LuCI's form does not show it. Removing it from the configuration removes it from the router, and the record goes to every instance again (uapi 4.1.0 and later)."),
 			"ip":       dsComputedString("IPv4 or IPv6 address without a prefix length, LuCI's IP address."),
 			"name":     dsComputedString("Hostname that dnsmasq answers with `ip`, LuCI's Hostname. Letters, digits, underscores, dashes and dots, with labels of 1 to 63 characters and at most 253 characters in all. A final dot, which LuCI takes, is refused: unbound's `dnsmasq.sh` adds one, and unbound does not start with a name that ends with two. Unlike LuCI, uapi takes a name of only digits and dots, such as `10.0.0.1`. Needs uapi 4.1.0 or later."),
 		},
