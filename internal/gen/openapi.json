@@ -2,7 +2,7 @@
 	"openapi": "3.1.0",
 	"info": {
 		"title": "uapi",
-		"version": "4.0.0",
+		"version": "4.0.1",
 		"description": "Native HTTP REST API for OpenWrt. Translates standard REST verbs into ubus/uci operations so edge routers become first-class targets for Infrastructure-as-Code workflows.\n\n## Quickstart\n\nMint a token on the router (one-time):\n\n```sh\nuapi-token create --name terraform_prod --scope '*:rw' --expires-in 90d\n```\n\nThen call the API:\n\n```sh\ncurl -H \"Authorization: Bearer $TOKEN\" https://router/api/v4/firewall/rules\n```\n\n## Two surfaces\n\n- **Curated resources** under `/api/v4/<domain>/...` - hand-written schemas, stable across the major. Field names are `snake_case`; uci booleans normalize to JSON booleans; uci list options surface as JSON arrays.\n- **Raw passthrough** under `/api/v4/raw/<package>/<id>` - generic uci access for the long tail. Same atomic-transaction recipe and same auth model, but payloads follow uci's field names directly (and move when upstream OpenWrt does).\n\n## Resource shape\n\nEvery curated resource carries `id` (the uci section name) and `managed: bool` at the top level. `managed` is false for an anonymous section, whose name libuci derives from its position in the file at each load, until `POST /<resource>/<id>/adopt` renames it to a stable one. Server-derived state lives under `runtime: {...}`: it is read-only and never part of the desired state or of a plan diff. Where it shows what a daemon or the kernel holds beside what uci holds, a client can report the difference.\n\n## Auth\n\nBearer tokens with hierarchical scopes (e.g. `firewall:rules:rw`, `*:ro`). See the **Auth / Tokens** group for mint/list/revoke and the `/uapi/whoami` endpoint for introspection.\n\n## Optimistic concurrency\n\nEvery curated-resource GET and write returns an `ETag` header that is a stable hash of the resource's own body (the `runtime` block is excluded so live ubus state never trips a 412). Honor with `If-Match` on writes (or the `?if_match=<etag>` query param). `If-None-Match` is honoured on writes too, per RFC 9110 13.1.2: a match, or `*` against an existing resource, gives 412. Preconditions are evaluated before the transaction, so a 412 never leaves a partial write. Conditional GET via `If-None-Match` returns 304 when matching, and the 304 carries the same `ETag`. Raw passthrough, the non-uci endpoints and the read-only lease views carry no `ETag` and so support neither conditional GET nor `If-Match`. Sibling sections in the same package do not influence each other's ETags; If-Match fires only when *this* resource has actually changed.\n\n## Idempotency\n\n`Idempotency-Key` on POST caches the response for 24 h; a repeat with the same key replays. Same key with a different body returns `409 idempotency_key_conflict`.\n\nA client that cannot set a header can pass `?idempotency_key=` instead. In the same way, `?if_match=`, `?if_none_match=` and `?request_id=` stand in for `If-Match`, `If-None-Match` and `X-Request-Id`. A header that is not empty wins over its query form, and an `X-Request-Id` header only when it matches the pattern of `?request_id=`. Each query form is declared on the operations that honour it.\n\n## Sensitive fields (write-only + `has_<field>` presence flag)\n\nFields holding secret material (passphrases, private keys, PSKs, PKCS#12 paths) are write-only on the wire: GET responses omit the value and surface a read-only `has_<field>: bool` companion indicating presence. Examples: `wireless.interfaces.key`/`has_key`, `network.interfaces.private_key`/`has_private_key`, `network.wireguard_peers.preshared_key`/`has_preshared_key`, `network.interfaces.key`/`has_key` on proto openvpn, and `network.interfaces.password`/`has_password` on proto pppoe, ppp, wwan and openvpn. PATCH that omits a sensitive field carries the existing value forward; rotation is explicit.\n\n## Atomicity\n\nEvery write is one transaction: validate, stage, snapshot, commit, reload, restore-on-failure. A write that leaves uci as it was commits and reloads nothing.  `POST /uapi/batch` extends this across N packages under one combined snapshot/restore.\n\n## IMPORTANT - Success != runtime convergence\n\nA 2xx response means that the reload action of each init script that ran **exited 0**, and `X-Reload-Status: no_reload` says that none ran, because the write changed nothing in uci, or because procd runs none of the daemons that read a `dhcp` write. It does NOT mean the daemon has finished re-converging (`network/interfaces` is the dangerous one: a bad change can drop the management link, and the API has already reported success). The `X-Reload-Status` response header surfaces the reload outcome explicitly:\n\n- `X-Reload-Status: ok` - init script ran and exited 0 (not a convergence promise)\n- `X-Reload-Status: no_reload` - no init script ran, because the write changed nothing in uci or no daemon that reads it runs\n- `X-Reload-Status: unverified` - the write kept its commit, and whether its daemons take the new config is unknown: an init script was still running when uapi stopped waiting for the reloads, 20 s after the first started, or the `dnsmasq --test` check after a dhcp write did not finish within 10 s\n- `X-Reload-Status: stopped` - the write kept its commit, but a daemon that it reloaded is down and procd will not start it again on its own, and `X-Reload-Stopped` names it. Only dnsmasq meets it today, after uapi stopped and started it once in the request. `POST /uapi/services/dnsmasq/recover` starts it again\n\nFor high-stakes writes (management interface, firewall defaults, uhttpd itself) verify convergence out-of-band. See [`docs/operations.md`](https://github.com/openwrt-iac/uapi/blob/main/docs/operations.md) `Success != converged` for the full contract.\n\n## Compatibility & versioning\n\nA given uapi installation serves exactly one API major. Within a major, additions are backwards-compatible: new endpoints, new optional fields, new error codes, new scopes. Breaking changes require the next major, apart from the carve-outs that docs/versioning.md lists. Operators who need an older major keep that package version installed.\n\n## Schema annotations\n\nProperty schemas under `components.schemas.*.properties` carry two annotations beyond the standard OpenAPI shape:\n\n- **`default`**: the value uapi's `fromUci` synthesizes when the underlying uci option is absent. Standard OpenAPI 3.1 / JSON Schema 2020-12 keyword. The framework does NOT apply this default to incoming requests; it is documentation of the server-side fallback so IaC clients can keep the field sticky (Optional+Computed) instead of mistakenly treating it as caller-owned.\n- **`x-uapi-clear-on-omit`** (vendor extension, boolean): when present and `true`, the field is caller-owned and an IaC client (e.g. the terraform-provider-uapi) can safely send an explicit JSON null on `PUT`/`PATCH` to clear the underlying uci option. Absence of this flag means the field should be treated as sticky. A field with `default:` MUST NOT carry this flag, and vice versa (the framework's `lint-defaults` enforces this).\n\n## More\n\n- **GitHub:** https://github.com/openwrt-iac/uapi\n- **Terraform provider:** https://registry.terraform.io/providers/openwrt-iac/uapi\n- **APK feed install:** [/install/](../install/)\n- **Architecture, security, migration, release-process docs:** [in repo](https://github.com/openwrt-iac/uapi/tree/main/docs)",
 		"contact": {
 			"name": "uapi",
@@ -87,6 +87,14 @@
 		{
 			"name": "Dhcp / Hosts",
 			"description": "Static DHCP leases (`config host`)."
+		},
+		{
+			"name": "Dhcp / Domains",
+			"description": "Local DNS records that dnsmasq answers (`config domain`), LuCI's Hostnames."
+		},
+		{
+			"name": "Dhcp / Cnames",
+			"description": "Aliases that dnsmasq answers with a CNAME (`config cname`), LuCI's CNAME tab."
 		},
 		{
 			"name": "Dhcp / Servers",
@@ -296,6 +304,8 @@
 			"name": "DHCP",
 			"tags": [
 				"Dhcp / Hosts",
+				"Dhcp / Domains",
+				"Dhcp / Cnames",
 				"Dhcp / Servers",
 				"Dhcp / Dnsmasq",
 				"Dhcp / Odhcpd",
@@ -10861,6 +10871,1452 @@
 				},
 				"tags": [
 					"Dhcp / Hosts"
+				],
+				"parameters": [
+					{
+						"name": "idempotency_key",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,127}$"
+						},
+						"description": "Equivalent to the `Idempotency-Key` header, which wins when it is not empty. Replays the cached response for 24 h; the same key with a different body gives 409."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				]
+			}
+		},
+		"/dhcp/domains": {
+			"get": {
+				"summary": "List domains",
+				"parameters": [
+					{
+						"name": "managed",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true",
+								"false"
+							]
+						},
+						"description": "Filter by managed flag. Another value answers 400."
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 500
+						},
+						"description": "Items on a page, 100 by default."
+					},
+					{
+						"name": "cursor",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"pattern": "^c_[A-Za-z0-9_.:-]+$"
+						},
+						"description": "The `X-Next-Cursor` of the page before. A cursor that is empty, malformed or names no current item answers 400 `invalid_cursor`. A cursor that ends on an unmanaged section holds a hash of the items up to it, because the id of that section is its position in the package, and it answers 400 `invalid_cursor` when one of these items changed."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"headers": {
+							"Link": {
+								"$ref": "#/components/headers/Link"
+							},
+							"X-Next-Cursor": {
+								"$ref": "#/components/headers/XNextCursor"
+							},
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							}
+						},
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/DhcpDomainsResponse"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				},
+				"tags": [
+					"Dhcp / Domains"
+				]
+			},
+			"post": {
+				"summary": "Create a domains",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DhcpDomainsRequest"
+							}
+						}
+					}
+				},
+				"parameters": [
+					{
+						"name": "idempotency_key",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,127}$"
+						},
+						"description": "Equivalent to the `Idempotency-Key` header, which wins when it is not empty. Replays the cached response for 24 h; the same key with a different body gives 409."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpDomainsResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"Idempotent-Replayed": {
+								"$ref": "#/components/headers/IdempotentReplayed"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Domains"
+				]
+			}
+		},
+		"/dhcp/domains/{id}": {
+			"parameters": [
+				{
+					"name": "id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"description": "Section identifier (uapi-generated ULID for managed sections, uci cfg-name for unmanaged)"
+				}
+			],
+			"get": {
+				"summary": "Get one domains",
+				"description": "Supports conditional GET via `If-None-Match` (or `?if_none_match=`). A matching ETag returns 304 with no body.",
+				"parameters": [
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpDomainsResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"304": {
+						"description": "If-None-Match matched current ETag",
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				},
+				"tags": [
+					"Dhcp / Domains"
+				]
+			},
+			"put": {
+				"summary": "Replace a domains",
+				"description": "Honors `If-Match` and `If-None-Match` (header, or `?if_match=` / `?if_none_match=`). A stale `If-Match`, or an `If-None-Match` that matches, gives 412 with nothing written.",
+				"parameters": [
+					{
+						"name": "if_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "ETag precondition, equivalent to the `If-Match` header, which wins when it is not empty."
+					},
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DhcpDomainsRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Replaced",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpDomainsResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Domains"
+				]
+			},
+			"patch": {
+				"summary": "Partially update a domains",
+				"parameters": [
+					{
+						"name": "if_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "ETag precondition, equivalent to the `If-Match` header, which wins when it is not empty."
+					},
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"description": "Default content-type uses RFC 7396 merge-patch semantics (partial object). `application/json-patch+json` selects RFC 6902 JSON Patch with ops add/remove/replace/move/copy/test (the test op enables atomic compare-and-swap without If-Match).",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DhcpDomainsPatch"
+							}
+						},
+						"application/json-patch+json": {
+							"schema": {
+								"$ref": "#/components/schemas/JsonPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Updated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpDomainsResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Domains"
+				]
+			},
+			"delete": {
+				"summary": "Delete a domains",
+				"parameters": [
+					{
+						"name": "if_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "ETag precondition, equivalent to the `If-Match` header, which wins when it is not empty."
+					},
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Deleted",
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					}
+				},
+				"tags": [
+					"Dhcp / Domains"
+				]
+			}
+		},
+		"/dhcp/domains/{id}/adopt": {
+			"parameters": [
+				{
+					"name": "id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"description": "Section identifier (uapi-generated ULID for managed sections, uci cfg-name for unmanaged)"
+				}
+			],
+			"post": {
+				"summary": "Adopt an anonymous DHCP domain",
+				"description": "Adopt an anonymous DHCP domain into uapi management. The section is renamed to a uapi-generated ULID and `managed` flips to `true`; subsequent writes (PUT, PATCH, DELETE) are then permitted. **The id changes**: the response carries the new ULID; any client state pointing at the original anonymous id (`cfgXXXXXX`) must be updated. Idempotent: adopting an already-managed section returns 409 unmanaged_resource (see error envelope).",
+				"responses": {
+					"200": {
+						"description": "Adopted",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpDomainsResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"Idempotent-Replayed": {
+								"$ref": "#/components/headers/IdempotentReplayed"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Domains"
+				],
+				"parameters": [
+					{
+						"name": "idempotency_key",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,127}$"
+						},
+						"description": "Equivalent to the `Idempotency-Key` header, which wins when it is not empty. Replays the cached response for 24 h; the same key with a different body gives 409."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				]
+			}
+		},
+		"/dhcp/cnames": {
+			"get": {
+				"summary": "List cnames",
+				"parameters": [
+					{
+						"name": "managed",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"enum": [
+								"true",
+								"false"
+							]
+						},
+						"description": "Filter by managed flag. Another value answers 400."
+					},
+					{
+						"name": "limit",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "integer",
+							"minimum": 1,
+							"maximum": 500
+						},
+						"description": "Items on a page, 100 by default."
+					},
+					{
+						"name": "cursor",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"pattern": "^c_[A-Za-z0-9_.:-]+$"
+						},
+						"description": "The `X-Next-Cursor` of the page before. A cursor that is empty, malformed or names no current item answers 400 `invalid_cursor`. A cursor that ends on an unmanaged section holds a hash of the items up to it, because the id of that section is its position in the package, and it answers 400 `invalid_cursor` when one of these items changed."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"headers": {
+							"Link": {
+								"$ref": "#/components/headers/Link"
+							},
+							"X-Next-Cursor": {
+								"$ref": "#/components/headers/XNextCursor"
+							},
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							}
+						},
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "array",
+									"items": {
+										"$ref": "#/components/schemas/DhcpCnamesResponse"
+									}
+								}
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				},
+				"tags": [
+					"Dhcp / Cnames"
+				]
+			},
+			"post": {
+				"summary": "Create a cnames",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DhcpCnamesRequest"
+							}
+						}
+					}
+				},
+				"parameters": [
+					{
+						"name": "idempotency_key",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string",
+							"pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.:-]{0,127}$"
+						},
+						"description": "Equivalent to the `Idempotency-Key` header, which wins when it is not empty. Replays the cached response for 24 h; the same key with a different body gives 409."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Created",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpCnamesResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"Idempotent-Replayed": {
+								"$ref": "#/components/headers/IdempotentReplayed"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Cnames"
+				]
+			}
+		},
+		"/dhcp/cnames/{id}": {
+			"parameters": [
+				{
+					"name": "id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"description": "Section identifier (uapi-generated ULID for managed sections, uci cfg-name for unmanaged)"
+				}
+			],
+			"get": {
+				"summary": "Get one cnames",
+				"description": "Supports conditional GET via `If-None-Match` (or `?if_none_match=`). A matching ETag returns 304 with no body.",
+				"parameters": [
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "OK",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpCnamesResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"304": {
+						"description": "If-None-Match matched current ETag",
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					}
+				},
+				"tags": [
+					"Dhcp / Cnames"
+				]
+			},
+			"put": {
+				"summary": "Replace a cnames",
+				"description": "Honors `If-Match` and `If-None-Match` (header, or `?if_match=` / `?if_none_match=`). A stale `If-Match`, or an `If-None-Match` that matches, gives 412 with nothing written.",
+				"parameters": [
+					{
+						"name": "if_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "ETag precondition, equivalent to the `If-Match` header, which wins when it is not empty."
+					},
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DhcpCnamesRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Replaced",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpCnamesResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Cnames"
+				]
+			},
+			"patch": {
+				"summary": "Partially update a cnames",
+				"parameters": [
+					{
+						"name": "if_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "ETag precondition, equivalent to the `If-Match` header, which wins when it is not empty."
+					},
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"description": "Default content-type uses RFC 7396 merge-patch semantics (partial object). `application/json-patch+json` selects RFC 6902 JSON Patch with ops add/remove/replace/move/copy/test (the test op enables atomic compare-and-swap without If-Match).",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DhcpCnamesPatch"
+							}
+						},
+						"application/json-patch+json": {
+							"schema": {
+								"$ref": "#/components/schemas/JsonPatch"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Updated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpCnamesResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Cnames"
+				]
+			},
+			"delete": {
+				"summary": "Delete a cnames",
+				"parameters": [
+					{
+						"name": "if_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "ETag precondition, equivalent to the `If-Match` header, which wins when it is not empty."
+					},
+					{
+						"name": "if_none_match",
+						"in": "query",
+						"required": false,
+						"schema": {
+							"type": "string"
+						},
+						"description": "Equivalent to the `If-None-Match` header, which wins when it is not empty. `*` matches any existing resource."
+					},
+					{
+						"$ref": "#/components/parameters/RequestId"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Deleted",
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					}
+				},
+				"tags": [
+					"Dhcp / Cnames"
+				]
+			}
+		},
+		"/dhcp/cnames/{id}/adopt": {
+			"parameters": [
+				{
+					"name": "id",
+					"in": "path",
+					"required": true,
+					"schema": {
+						"type": "string"
+					},
+					"description": "Section identifier (uapi-generated ULID for managed sections, uci cfg-name for unmanaged)"
+				}
+			],
+			"post": {
+				"summary": "Adopt an anonymous DHCP CNAME",
+				"description": "Adopt an anonymous DHCP CNAME into uapi management. The section is renamed to a uapi-generated ULID and `managed` flips to `true`; subsequent writes (PUT, PATCH, DELETE) are then permitted. **The id changes**: the response carries the new ULID; any client state pointing at the original anonymous id (`cfgXXXXXX`) must be updated. Idempotent: adopting an already-managed section returns 409 unmanaged_resource (see error envelope).",
+				"responses": {
+					"200": {
+						"description": "Adopted",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/DhcpCnamesResponse"
+								}
+							}
+						},
+						"headers": {
+							"X-Request-Id": {
+								"$ref": "#/components/headers/XRequestId"
+							},
+							"X-Reload-Status": {
+								"$ref": "#/components/headers/XReloadStatus"
+							},
+							"X-Reload-Services": {
+								"$ref": "#/components/headers/XReloadServices"
+							},
+							"X-Reload-Stopped": {
+								"$ref": "#/components/headers/XReloadStopped"
+							},
+							"X-Kernel-Status": {
+								"$ref": "#/components/headers/XKernelStatus"
+							},
+							"X-Kernel-Applied": {
+								"$ref": "#/components/headers/XKernelApplied"
+							},
+							"X-Kernel-Blocked": {
+								"$ref": "#/components/headers/XKernelBlocked"
+							},
+							"Idempotent-Replayed": {
+								"$ref": "#/components/headers/IdempotentReplayed"
+							},
+							"ETag": {
+								"$ref": "#/components/headers/ETag"
+							}
+						}
+					},
+					"400": {
+						"$ref": "#/components/responses/BadRequest"
+					},
+					"401": {
+						"$ref": "#/components/responses/Unauthorized"
+					},
+					"403": {
+						"$ref": "#/components/responses/Forbidden"
+					},
+					"404": {
+						"$ref": "#/components/responses/NotFound"
+					},
+					"429": {
+						"$ref": "#/components/responses/TooManyRequests"
+					},
+					"500": {
+						"$ref": "#/components/responses/InternalError"
+					},
+					"503": {
+						"$ref": "#/components/responses/ServiceUnavailable"
+					},
+					"409": {
+						"$ref": "#/components/responses/Conflict"
+					},
+					"412": {
+						"$ref": "#/components/responses/PreconditionFailed"
+					},
+					"422": {
+						"$ref": "#/components/responses/ValidationFailed"
+					},
+					"423": {
+						"$ref": "#/components/responses/Locked"
+					},
+					"413": {
+						"$ref": "#/components/responses/PayloadTooLarge"
+					}
+				},
+				"tags": [
+					"Dhcp / Cnames"
 				],
 				"parameters": [
 					{
@@ -24252,7 +25708,7 @@
 						"content": {
 							"application/json": {
 								"schema": {
-									"$ref": "#/components/schemas/PackageFeed"
+									"$ref": "#/components/schemas/PackageFeedCreated"
 								}
 							}
 						},
@@ -26007,11 +27463,15 @@
 					},
 					"reload_error": {
 						"type": "string",
-						"description": "reload_failed_restored / reload_failed_unrecovered only."
+						"description": "reload_failed_restored / reload_failed_unrecovered only. The text of uapi can be followed by the output of the daemon or of the command, the output of an init script cut to the end that fits in 4096 bytes, from the start of a line, after a line `...`. That output can quote any value of the config, a write-only key among them. A client must not copy it into a log that others read."
 					},
 					"restore_error": {
 						"type": "string",
-						"description": "reload_failed_unrecovered only."
+						"description": "reload_failed_unrecovered only. Like reload_error, it can quote the output of a command, cut the same way."
+					},
+					"command_output": {
+						"type": "string",
+						"description": "internal_error only, when a command that uapi ran failed, today `apk add` or `apk del`: the end of what the command printed that fits in 4096 bytes, from the start of a line when it can, after a line `...` when it printed more. It is the text of the command, not of uapi. It can quote any value of the config, a write-only key among them, and what a package script prints. A client must not copy it into a log that others read."
 					},
 					"service": {
 						"type": "string",
@@ -26225,14 +27685,57 @@
 					"enabled": {
 						"type": "boolean"
 					},
-					"update_status": {
-						"type": "string",
-						"description": "Set by a create only. `ok` when the `apk update` after the write refreshed every feed. Otherwise why it failed, or that it did not finish within `reload_budget_s` of `config limits` and was killed. The feed file is written in every case."
+					"runtime": {
+						"type": "object",
+						"description": "Live state of this resource as the daemon reports it, read-only and never part of the desired state or of a plan diff. Empty {} when the resource reads no live state.",
+						"readOnly": true
+					}
+				}
+			},
+			"PackageFeedCreated": {
+				"type": "object",
+				"required": [
+					"id",
+					"url",
+					"update_status",
+					"update_output",
+					"runtime"
+				],
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"managed": {
+						"type": "boolean",
+						"readOnly": true
+					},
+					"name": {
+						"type": "string"
+					},
+					"filename": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"enabled": {
+						"type": "boolean"
 					},
 					"runtime": {
 						"type": "object",
 						"description": "Live state of this resource as the daemon reports it, read-only and never part of the desired state or of a plan diff. Empty {} when the resource reads no live state.",
 						"readOnly": true
+					},
+					"update_status": {
+						"type": "string",
+						"description": "`ok` when the `apk update` after the write refreshed every feed. Otherwise why it failed, or that it did not finish within `reload_budget_s` of `config limits` and was killed. The feed file is written in every case."
+					},
+					"update_output": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "Null when `update_status` is `ok`. Otherwise the lines that `apk update` printed and that name no URL or only this feed: apk prints the URL of every feed, a token in its path or query among them. uapi reads only the last whole lines of the output that fit in 4096 bytes, after a line `...` when apk printed more. It is the text of apk, not of uapi. A client must not copy it into a log that others read."
 					}
 				}
 			},
@@ -27006,7 +28509,22 @@
 									]
 								},
 								"message": {
-									"type": "string"
+									"type": "string",
+									"description": "The message of the envelope, clipped to 512 bytes with `...`, without the output of a command that the envelope quotes."
+								},
+								"reload_error": {
+									"type": [
+										"string",
+										"null"
+									],
+									"description": "reload_failed_restored and reload_failed_unrecovered only: the text that uapi wrote for the reload_error of the envelope, without the output of the daemon or of the command that it quotes. Clipped like message. Null for another code."
+								},
+								"restore_error": {
+									"type": [
+										"string",
+										"null"
+									],
+									"description": "reload_failed_unrecovered only: the text that uapi wrote for the restore_error of the envelope, without the output of a command. Clipped like message. Null for another code."
 								}
 							}
 						}
@@ -35969,7 +37487,7 @@
 							"string",
 							"null"
 						],
-						"description": "Hostname dnsmasq answers for this reservation. A comma, a double quote, a `#` or a control character is refused, because the name goes into dnsmasq's config line."
+						"description": "Hostname dnsmasq answers for this reservation. A comma, a double quote, a `#` or a control character is refused, because the name goes into dnsmasq's config line. A write also refuses a final dot, which LuCI takes: unbound's `dnsmasq.sh` adds a dot to the name of the record that `add_extra_dns` makes from a host with `dns` set, without removing the one that is there, and unbound does not start with a name that ends with two. A client loses nothing when it drops the dot, since dnsmasq reads the name of a `dhcp-host` line the same way without it. A stored name with a final dot still reads, and a write of another field keeps it."
 					},
 					"macs": {
 						"type": [
@@ -36089,7 +37607,8 @@
 							"string",
 							"null"
 						],
-						"description": "Hostname dnsmasq answers for this reservation. A comma, a double quote, a `#` or a control character is refused, because the name goes into dnsmasq's config line."
+						"description": "Hostname dnsmasq answers for this reservation. A comma, a double quote, a `#` or a control character is refused, because the name goes into dnsmasq's config line. A write also refuses a final dot, which LuCI takes: unbound's `dnsmasq.sh` adds a dot to the name of the record that `add_extra_dns` makes from a host with `dns` set, without removing the one that is there, and unbound does not start with a name that ends with two. A client loses nothing when it drops the dot, since dnsmasq reads the name of a `dhcp-host` line the same way without it. A stored name with a final dot still reads, and a write of another field keeps it.",
+						"pattern": "(^|[^.])$"
 					},
 					"macs": {
 						"type": [
@@ -36198,7 +37717,8 @@
 						"type": [
 							"string",
 							"null"
-						]
+						],
+						"pattern": "(^|[^.])$"
 					},
 					"macs": {
 						"type": [
@@ -36262,6 +37782,232 @@
 							"boolean",
 							"null"
 						]
+					},
+					"instance": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				}
+			},
+			"DhcpDomainsResponse": {
+				"type": "object",
+				"description": "uapi resource backed by uci dhcp.domain",
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Optional at create: caller-supplied uci section name; becomes the response `id`. When omitted, the server emits a ULID. Read-only after create (rename via DELETE + POST). Charset and length follow uci section-name rules: 1 to 32 characters, start with a letter, alphanumerics and underscore only. Per-resource modules may tighten further (e.g. proto=wireguard interfaces are IFNAMSIZ-tight at 15 chars)."
+					},
+					"managed": {
+						"type": "boolean",
+						"readOnly": true
+					},
+					"name": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "Hostname that dnsmasq answers with `ip`, LuCI's Hostname. A write takes letters, digits, underscores, dashes and dots, in the shape that LuCI's `hostname` datatype takes, with the limits of a DNS name, which unbound enforces: labels of 1 to 63 characters, and at most 253 characters in all. A write also refuses the final dot that LuCI takes: unbound's `dnsmasq.sh` adds a dot to the name of the record that `add_extra_dns` makes, without removing the one that is there, and unbound does not start with a name that ends with two. LuCI also refuses a name with a dot that holds only digits and dots, such as `10.0.0.1`, but a write takes it. A read also gives another single word. A stored value with a space or a tab is an error of the section and blocks every write of it: dnsmasq.init makes each word a name of the address, and unbound takes the whole value as one name. A stored list reads as its values joined with spaces, as dnsmasq.init reads it, and blocks a write the same way."
+					},
+					"ip": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "IPv4 or IPv6 address without a prefix length, LuCI's IP address. dnsmasq skips a domain without one."
+					},
+					"instance": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "The dhcp/dnsmasq section (instance) whose hosts file gets this record. Unset, every instance gets it. unbound ignores it. LuCI's form does not show it."
+					},
+					"runtime": {
+						"type": "object",
+						"description": "Live state of this resource as the daemon reports it, read-only and never part of the desired state or of a plan diff. Empty {} when the resource reads no live state.",
+						"readOnly": true
+					}
+				},
+				"required": [
+					"id",
+					"runtime",
+					"name",
+					"ip"
+				]
+			},
+			"DhcpDomainsRequest": {
+				"type": "object",
+				"description": "Request body for the uapi resource backed by uci dhcp.domain.",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+						"description": "Optional at create: caller-supplied uci section name; becomes the response `id`. When omitted, the server emits a ULID. Read-only after create (rename via DELETE + POST). Charset and length follow uci section-name rules: 1 to 32 characters, start with a letter, alphanumerics and underscore only. Per-resource modules may tighten further (e.g. proto=wireguard interfaces are IFNAMSIZ-tight at 15 chars)."
+					},
+					"name": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^([a-zA-Z0-9_]{1,63}|[a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}|[a-zA-Z0-9_-]{0,62}(\\.[a-zA-Z0-9_-]{1,63})*\\.[a-zA-Z0-9_-]{0,62})[a-zA-Z0-9])$",
+						"description": "Hostname that dnsmasq answers with `ip`, LuCI's Hostname. A write takes letters, digits, underscores, dashes and dots, in the shape that LuCI's `hostname` datatype takes, with the limits of a DNS name, which unbound enforces: labels of 1 to 63 characters, and at most 253 characters in all. A write also refuses the final dot that LuCI takes: unbound's `dnsmasq.sh` adds a dot to the name of the record that `add_extra_dns` makes, without removing the one that is there, and unbound does not start with a name that ends with two. LuCI also refuses a name with a dot that holds only digits and dots, such as `10.0.0.1`, but a write takes it. A read also gives another single word. A stored value with a space or a tab is an error of the section and blocks every write of it: dnsmasq.init makes each word a name of the address, and unbound takes the whole value as one name. A stored list reads as its values joined with spaces, as dnsmasq.init reads it, and blocks a write the same way."
+					},
+					"ip": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "IPv4 or IPv6 address without a prefix length, LuCI's IP address. dnsmasq skips a domain without one."
+					},
+					"instance": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "The dhcp/dnsmasq section (instance) whose hosts file gets this record. Unset, every instance gets it. unbound ignores it. LuCI's form does not show it."
+					}
+				},
+				"required": [
+					"name",
+					"ip"
+				]
+			},
+			"DhcpDomainsPatch": {
+				"type": "object",
+				"description": "Merge-patch body (RFC 7396): any subset of DhcpDomainsRequest, which describes the fields.",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+					},
+					"name": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^([a-zA-Z0-9_]{1,63}|[a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}|[a-zA-Z0-9_-]{0,62}(\\.[a-zA-Z0-9_-]{1,63})*\\.[a-zA-Z0-9_-]{0,62})[a-zA-Z0-9])$"
+					},
+					"ip": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"instance": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				}
+			},
+			"DhcpCnamesResponse": {
+				"type": "object",
+				"description": "uapi resource backed by uci dhcp.cname",
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "Optional at create: caller-supplied uci section name; becomes the response `id`. When omitted, the server emits a ULID. Read-only after create (rename via DELETE + POST). Charset and length follow uci section-name rules: 1 to 32 characters, start with a letter, alphanumerics and underscore only. Per-resource modules may tighten further (e.g. proto=wireguard interfaces are IFNAMSIZ-tight at 15 chars)."
+					},
+					"managed": {
+						"type": "boolean",
+						"readOnly": true
+					},
+					"cname": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "Alias that dnsmasq answers with a CNAME to `target`, LuCI's Domain. A write takes the labels that LuCI's form takes: letters, digits and dashes, at most 63 characters, starting with a letter, a digit or an underscore and ending with a letter or a digit. LuCI's form also takes a leading `*`, `*.` or `.`, which a write refuses: dnsmasq treats `*.` as a wildcard only in an `auth-zone`, and otherwise answers only a query for the literal name, as it does for the other two. A write also refuses a final dot, which LuCI's form takes: unbound's `dnsmasq.sh` adds a dot when it makes its record of the alias, without removing the one that is there, and unbound does not start with a name that ends with two. dnsmasq reads the name the same way without it. A read gives any single word. A name of more than 253 characters without its final dot, or with a label of more than 63, is an error of the section, because dnsmasq does not start with it. A stored value with a space or a tab is an error of the section and blocks every write of it, because unbound splits its records at spaces. A stored list reads as its values joined with spaces, as dnsmasq.init reads it, and blocks a write the same way. An alias that another section already gives to the same dnsmasq instance answers `422 conflict`, compared without case and without a final dot, since dnsmasq does not start with it. A section without `target`, or whose `instance` names no dnsmasq section, gives no alias, as dnsmasq.init skips it."
+					},
+					"target": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "Name that the alias points to, LuCI's Target. A write takes the shape of LuCI's `hostname` datatype: letters, digits, underscores, dashes and dots, and a name with a dot also holds a character other than a digit or a dot, so `10.0.0.1` is refused. A write also refuses a final dot, as for `cname`. A read gives any single word. A name of more than 253 characters without its final dot, or with a label of more than 63, is an error of the section, because dnsmasq does not start with it. LuCI's form takes such a label here. A target equal to `cname`, compared as for a duplicate alias, answers `422 conflict`, because dnsmasq does not start with an alias that points to itself. A loop through other sections is left to the `--test` check of dnsmasq. dnsmasq answers the CNAME only for a target that it knows itself, such as a `dhcp/domains` record, a static lease or another CNAME, not for one that it would ask upstream. A stored value with a space or a tab, or a list, is an error of the section as for `cname`."
+					},
+					"instance": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "The dhcp/dnsmasq section (instance) that answers this alias. Unset, every instance does. unbound ignores it. LuCI's form does not show it."
+					},
+					"runtime": {
+						"type": "object",
+						"description": "Live state of this resource as the daemon reports it, read-only and never part of the desired state or of a plan diff. Empty {} when the resource reads no live state.",
+						"readOnly": true
+					}
+				},
+				"required": [
+					"id",
+					"runtime",
+					"cname",
+					"target"
+				]
+			},
+			"DhcpCnamesRequest": {
+				"type": "object",
+				"description": "Request body for the uapi resource backed by uci dhcp.cname.",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$",
+						"description": "Optional at create: caller-supplied uci section name; becomes the response `id`. When omitted, the server emits a ULID. Read-only after create (rename via DELETE + POST). Charset and length follow uci section-name rules: 1 to 32 characters, start with a letter, alphanumerics and underscore only. Per-resource modules may tighten further (e.g. proto=wireguard interfaces are IFNAMSIZ-tight at 15 chars)."
+					},
+					"cname": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^[a-zA-Z0-9_]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9_]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$",
+						"description": "Alias that dnsmasq answers with a CNAME to `target`, LuCI's Domain. A write takes the labels that LuCI's form takes: letters, digits and dashes, at most 63 characters, starting with a letter, a digit or an underscore and ending with a letter or a digit. LuCI's form also takes a leading `*`, `*.` or `.`, which a write refuses: dnsmasq treats `*.` as a wildcard only in an `auth-zone`, and otherwise answers only a query for the literal name, as it does for the other two. A write also refuses a final dot, which LuCI's form takes: unbound's `dnsmasq.sh` adds a dot when it makes its record of the alias, without removing the one that is there, and unbound does not start with a name that ends with two. dnsmasq reads the name the same way without it. A read gives any single word. A name of more than 253 characters without its final dot, or with a label of more than 63, is an error of the section, because dnsmasq does not start with it. A stored value with a space or a tab is an error of the section and blocks every write of it, because unbound splits its records at spaces. A stored list reads as its values joined with spaces, as dnsmasq.init reads it, and blocks a write the same way. An alias that another section already gives to the same dnsmasq instance answers `422 conflict`, compared without case and without a final dot, since dnsmasq does not start with it. A section without `target`, or whose `instance` names no dnsmasq section, gives no alias, as dnsmasq.init skips it."
+					},
+					"target": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^([a-zA-Z0-9_]+|[a-zA-Z_][a-zA-Z0-9_.-]*[a-zA-Z0-9]|[a-zA-Z0-9_][a-zA-Z0-9_.-]*[a-zA-Z_-][a-zA-Z0-9_.-]*[a-zA-Z0-9]|[a-zA-Z0-9_][a-zA-Z0-9_.-]*[a-zA-Z])$",
+						"description": "Name that the alias points to, LuCI's Target. A write takes the shape of LuCI's `hostname` datatype: letters, digits, underscores, dashes and dots, and a name with a dot also holds a character other than a digit or a dot, so `10.0.0.1` is refused. A write also refuses a final dot, as for `cname`. A read gives any single word. A name of more than 253 characters without its final dot, or with a label of more than 63, is an error of the section, because dnsmasq does not start with it. LuCI's form takes such a label here. A target equal to `cname`, compared as for a duplicate alias, answers `422 conflict`, because dnsmasq does not start with an alias that points to itself. A loop through other sections is left to the `--test` check of dnsmasq. dnsmasq answers the CNAME only for a target that it knows itself, such as a `dhcp/domains` record, a static lease or another CNAME, not for one that it would ask upstream. A stored value with a space or a tab, or a list, is an error of the section as for `cname`."
+					},
+					"instance": {
+						"type": [
+							"string",
+							"null"
+						],
+						"description": "The dhcp/dnsmasq section (instance) that answers this alias. Unset, every instance does. unbound ignores it. LuCI's form does not show it."
+					}
+				},
+				"required": [
+					"cname",
+					"target"
+				]
+			},
+			"DhcpCnamesPatch": {
+				"type": "object",
+				"description": "Merge-patch body (RFC 7396): any subset of DhcpCnamesRequest, which describes the fields.",
+				"properties": {
+					"id": {
+						"type": "string",
+						"pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$"
+					},
+					"cname": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^[a-zA-Z0-9_]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(\\.[a-zA-Z0-9_]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$"
+					},
+					"target": {
+						"type": [
+							"string",
+							"null"
+						],
+						"pattern": "^([a-zA-Z0-9_]+|[a-zA-Z_][a-zA-Z0-9_.-]*[a-zA-Z0-9]|[a-zA-Z0-9_][a-zA-Z0-9_.-]*[a-zA-Z_-][a-zA-Z0-9_.-]*[a-zA-Z0-9]|[a-zA-Z0-9_][a-zA-Z0-9_.-]*[a-zA-Z])$"
 					},
 					"instance": {
 						"type": [
