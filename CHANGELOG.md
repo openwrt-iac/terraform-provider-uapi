@@ -22,6 +22,10 @@ line). Format follows Keep a Changelog.
   an `instance` that the configuration does not set plans to null, and the apply removes
   it from the router, including one that LuCI or another tool set. Set `instance` in the
   configuration to keep such a value. (#77)
+- **`uapi_dhcp_host.name` with a final dot fails the apply** with a 422 from uapi 4.1.0,
+  because unbound does not start with the record that it makes from such a name. Remove the
+  dot: dnsmasq reads the name the same way without it. A stored name with a final dot still
+  reads, and a plan that does not change `name` still applies. (#77)
 
 ### Fixed
 - **A uapi error shows its request id.** The provider now prints the `request_id` of a
