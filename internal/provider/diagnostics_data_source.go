@@ -85,13 +85,15 @@ type lockStateModel struct {
 }
 
 type recentErrorModel struct {
-	Ts        types.Int64  `tfsdk:"ts"`
-	RequestID types.String `tfsdk:"request_id"`
-	Code      types.String `tfsdk:"code"`
-	Status    types.Int64  `tfsdk:"status"`
-	Method    types.String `tfsdk:"method"`
-	Path      types.String `tfsdk:"path"`
-	Message   types.String `tfsdk:"message"`
+	Ts           types.Int64  `tfsdk:"ts"`
+	RequestID    types.String `tfsdk:"request_id"`
+	Code         types.String `tfsdk:"code"`
+	Status       types.Int64  `tfsdk:"status"`
+	Method       types.String `tfsdk:"method"`
+	Path         types.String `tfsdk:"path"`
+	Message      types.String `tfsdk:"message"`
+	ReloadError  types.String `tfsdk:"reload_error"`
+	RestoreError types.String `tfsdk:"restore_error"`
 }
 
 func (d *diagnosticsDataSource) Metadata(_ context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {
@@ -135,6 +137,12 @@ func (d *diagnosticsDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 						"method":     dsComputedString("HTTP method."),
 						"path":       dsComputedString("Request path."),
 						"message":    dsComputedString("Error message."),
+						"reload_error": dsComputedString("`reload_failed_restored` and `reload_failed_unrecovered` only: the text that uapi wrote " +
+							"for the `reload_error` of the error, without the output of the daemon or of the command that it quotes. " +
+							"uapi clips it to 512 bytes with `...`. Null for another code, and for an error that uapi recorded before 4.1.0."),
+						"restore_error": dsComputedString("`reload_failed_unrecovered` only: the text that uapi wrote for the `restore_error` " +
+							"of the error, without the output of a command. uapi clips it to 512 bytes with `...`. " +
+							"Null for another code, and for an error that uapi recorded before 4.1.0."),
 					},
 				},
 			},
@@ -324,19 +332,22 @@ func (d *diagnosticsDataSource) Read(ctx context.Context, req datasource.ReadReq
 		}
 	}
 	if arr, ok := obj["recent_errors"].([]any); ok {
+		out.RecentErrors = []recentErrorModel{}
 		for _, e := range arr {
 			m, ok := e.(map[string]any)
 			if !ok {
 				continue
 			}
 			out.RecentErrors = append(out.RecentErrors, recentErrorModel{
-				Ts:        int64Val(m, "ts"),
-				RequestID: strVal(m, "request_id"),
-				Code:      strVal(m, "code"),
-				Status:    int64Val(m, "status"),
-				Method:    strVal(m, "method"),
-				Path:      strVal(m, "path"),
-				Message:   strVal(m, "message"),
+				Ts:           int64Val(m, "ts"),
+				RequestID:    strVal(m, "request_id"),
+				Code:         strVal(m, "code"),
+				Status:       int64Val(m, "status"),
+				Method:       strVal(m, "method"),
+				Path:         strVal(m, "path"),
+				Message:      strVal(m, "message"),
+				ReloadError:  strVal(m, "reload_error"),
+				RestoreError: strVal(m, "restore_error"),
 			})
 		}
 	}

@@ -15,6 +15,11 @@ line). Format follows Keep a Changelog.
   apply with a 422. `instance` is plain Optional and clears on omit: removing it from the
   configuration removes it from the router, and the record goes to every dnsmasq instance
   again. (#77)
+- **`recent_errors` of `data.uapi_diagnostics` gives the cause of a failed reload**, in
+  `reload_error` and `restore_error`: the text that uapi wrote for the error, such as
+  `dnsmasq exited with code 1`, without the output of the daemon. Both are null for
+  another code, and for an error that uapi recorded before 4.1.0, which can stay in the
+  list after an upgrade without a reboot. (#73)
 
 ### Changed
 - **`uapi_dhcp_host.instance` clears on omit** (uapi #503). It was Optional + Computed,
@@ -36,8 +41,9 @@ line). Format follows Keep a Changelog.
 - **A uapi error shows its request id.** The provider now prints the `request_id` of a
   uapi error envelope under the message. `recent_errors` of `data.uapi_diagnostics` keeps
   the last 20 errors of uapi with the same id. The provider does not print the
-  `reload_error` and `restore_error` of a failed reload: they can quote the output of a
-  daemon, and with it a write-only key. (#73)
+  `reload_error` and `restore_error` of the error envelope: they can quote the output of
+  a daemon, and with it a write-only key. The copies in `recent_errors` hold only the
+  text that uapi wrote, without that output. (#73)
 - **A Terraform interrupt no longer leaves a uapi write half done.** The provider closed
   the connection of a write in flight when Terraform cancelled the request, and uhttpd
   then kills the request process, also after uapi's commit, so uapi ran no check and no
