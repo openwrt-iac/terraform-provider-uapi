@@ -14,7 +14,7 @@ stability promise across OpenWrt releases, which is a poor fit for managed Terra
 
 ## Requirements
 
-- An OpenWrt router running **uapi >= 4.0.0**, reachable over HTTP(S). uapi 4.x runs on
+- An OpenWrt router running **uapi >= 4.1.0**, reachable over HTTP(S). uapi 4.x runs on
   OpenWrt main and on the next OpenWrt release cut from it. A router on OpenWrt 25.12 stays
   on uapi 3.5.0, which provider 3.5 manages. To move from 3.x, read the
   [migration guide](docs/guides/migration-v3-to-v4.md).

@@ -6,6 +6,13 @@ line). Format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-01
+
+Tracks uapi 4.1.0. It adds `uapi_dhcp_domain` and `uapi_dhcp_cname`, and the cause of a
+failed reload in `recent_errors`. `instance` of `uapi_dhcp_host` now clears on omit: a
+stored `instance` that the configuration does not set plans its removal, so read the
+Changed section before you upgrade.
+
 ### Added
 - **`uapi_dhcp_domain` and `uapi_dhcp_cname`**, with their data sources: the local DNS
   records (`config domain`, LuCI's Hostnames) and the aliases (`config cname`, LuCI's
