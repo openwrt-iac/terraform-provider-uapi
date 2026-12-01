@@ -14,8 +14,8 @@ Network bridge VLAN.
 
 ```terraform
 resource "uapi_network_bridge_vlan" "example" {
-  device = "example"
-  vlan = 1
+  device = "br-lan"
+  vlan   = 10
 }
 ```
 

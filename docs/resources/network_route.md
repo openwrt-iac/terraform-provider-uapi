@@ -14,7 +14,9 @@ Network route.
 
 ```terraform
 resource "uapi_network_route" "example" {
-  target = "example"
+  interface = "lan"
+  target    = "10.9.0.0/24"
+  gateway   = "192.168.1.2"
 }
 ```
 

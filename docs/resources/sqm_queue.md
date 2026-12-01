@@ -14,7 +14,9 @@ Sqm queue.
 
 ```terraform
 resource "uapi_sqm_queue" "example" {
-  interface = "example"
+  interface = "wan"
+  download  = 100000
+  upload    = 20000
 }
 ```
 

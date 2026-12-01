@@ -38,6 +38,11 @@ line). Format follows Keep a Changelog.
   version removes the attribute. (#75)
 
 ### Fixed
+- **The examples of 24 resources hold values that uapi takes.** The generator gave each
+  required field the placeholder `"example"`, which uapi refuses for most fields, such as
+  `ip = "example"` on `uapi_dhcp_domain`, or the same `cname` and `target` on
+  `uapi_dhcp_cname`. The examples now come from a table in the generator, which fails for a
+  resource that has a required field or a `match` block and no example.
 - **A uapi error shows its request id.** The provider now prints the `request_id` of a
   uapi error envelope under the message. `recent_errors` of `data.uapi_diagnostics` keeps
   the last 20 errors of uapi with the same id. The provider does not print the

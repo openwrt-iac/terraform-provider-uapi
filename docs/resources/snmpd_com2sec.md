@@ -14,9 +14,9 @@ Snmpd com2sec.
 
 ```terraform
 resource "uapi_snmpd_com2sec" "example" {
-  community = "example"
-  secname = "example"
-  source = "example"
+  secname   = "ro"
+  source    = "default"
+  community = "public"
 }
 ```
 
