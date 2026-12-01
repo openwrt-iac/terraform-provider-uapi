@@ -422,6 +422,15 @@ func (m *mockUAPI) handle(w http.ResponseWriter, r *http.Request) {
 			"recent_errors": []any{map[string]any{
 				"ts": 1893456000, "request_id": "req-err-1", "code": "validation_failed",
 				"status": 422, "method": "POST", "path": "/api/v4/firewall/rules", "message": "bad",
+				"reload_error": nil, "restore_error": nil,
+			}, map[string]any{
+				"ts": 1893456060, "request_id": "req-err-2", "code": "reload_failed_restored",
+				"status": 500, "method": "PUT", "path": "/api/v4/dhcp/hosts/h1", "message": "reload failed, restored",
+				"reload_error": "dnsmasq exited with code 1", "restore_error": nil,
+			}, map[string]any{
+				"ts": 1893456120, "request_id": "req-err-3", "code": "reload_failed_unrecovered",
+				"status": 500, "method": "PUT", "path": "/api/v4/dhcp/hosts/h1", "message": "reload failed, restore failed",
+				"reload_error": "dnsmasq exited with code 1", "restore_error": "uci commit dhcp failed",
 			}},
 			// Always present, unlike the sweep below.
 			"management_path": map[string]any{

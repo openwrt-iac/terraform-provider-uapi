@@ -125,7 +125,9 @@ Read-Only:
 - `message` (String) Error message.
 - `method` (String) HTTP method.
 - `path` (String) Request path.
+- `reload_error` (String) `reload_failed_restored` and `reload_failed_unrecovered` only: the text that uapi wrote for the `reload_error` of the error, without the output of the daemon or of the command that it quotes. uapi clips it to 512 bytes with `...`. Null for another code, and for an error that uapi recorded before 4.1.0.
 - `request_id` (String) Request id of the failed request.
+- `restore_error` (String) `reload_failed_unrecovered` only: the text that uapi wrote for the `restore_error` of the error, without the output of a command. uapi clips it to 512 bytes with `...`. Null for another code, and for an error that uapi recorded before 4.1.0.
 - `status` (Number) HTTP status.
 - `ts` (Number) Unix epoch seconds when the error occurred.
 

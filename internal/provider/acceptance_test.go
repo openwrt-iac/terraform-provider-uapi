@@ -1956,6 +1956,11 @@ data "uapi_diagnostics" "d" {}
 				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "lock_state.global_held", "false"),
 				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "recent_errors.0.code", "validation_failed"),
 				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "recent_errors.0.status", "422"),
+				resource.TestCheckNoResourceAttr("data.uapi_diagnostics.d", "recent_errors.0.reload_error"),
+				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "recent_errors.1.reload_error", "dnsmasq exited with code 1"),
+				resource.TestCheckNoResourceAttr("data.uapi_diagnostics.d", "recent_errors.1.restore_error"),
+				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "recent_errors.2.reload_error", "dnsmasq exited with code 1"),
+				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "recent_errors.2.restore_error", "uci commit dhcp failed"),
 				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "management_path.device", "br-lan"),
 				// the sweep is opt-in, so it stays empty here
 				resource.TestCheckResourceAttr("data.uapi_diagnostics.d", "invalid_sections.#", "0"),
