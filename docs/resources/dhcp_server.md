@@ -14,7 +14,10 @@ Dhcp server.
 
 ```terraform
 resource "uapi_dhcp_server" "example" {
-  interface = "example"
+  interface = "guest"
+  dhcpv4    = "server"
+  start     = 100
+  limit     = 150
 }
 ```
 

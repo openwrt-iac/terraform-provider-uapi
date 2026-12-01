@@ -14,8 +14,8 @@ Firewall forwarding.
 
 ```terraform
 resource "uapi_firewall_forwarding" "example" {
-  dest = "example"
-  src = "example"
+  src  = "lan"
+  dest = "wan"
 }
 ```
 

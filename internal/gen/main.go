@@ -76,6 +76,9 @@ func main() {
 		}
 		r := buildResource(d, res.Properties, req.Properties, req.Required)
 		applyScope(&r, req.AllOf, req.Properties)
+		if _, ok := examples[d.Type]; !ok && (r.Nested != nil || r.hasRequired()) {
+			fail("descriptor %s: add its resource.tf body to examples in examples.go", d.Type)
+		}
 		writeGo(fmt.Sprintf("internal/provider/%s_resource.go", d.Type), renderResource(r))
 		resCtors = append(resCtors, "New"+r.Pascal+"Resource")
 		writeExample("resources/uapi_"+d.Type, r)
@@ -134,6 +137,15 @@ type resModel struct {
 	// SchemaVersion mirrors the descriptor's; > 0 emits a schema Version and
 	// requires a matching StateUpgrader (see state_upgrades.go).
 	SchemaVersion int
+}
+
+func (r resModel) hasRequired() bool {
+	for _, f := range r.Fields {
+		if f.Kind == "required" {
+			return true
+		}
+	}
+	return false
 }
 
 func (r resModel) hasCreateOnly() bool {

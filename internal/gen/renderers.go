@@ -712,6 +712,13 @@ func renderRegistration(res, ds []string) string {
 func exampleResource(r resModel) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "resource \"uapi_%s\" \"example\" {\n", r.Type)
+	if body, ok := examples[r.Type]; ok {
+		for _, line := range strings.Split(strings.Trim(body, "\n"), "\n") {
+			fmt.Fprintf(&b, "  %s\n", line)
+		}
+		fmt.Fprintf(&b, "}\n")
+		return b.String()
+	}
 	for _, f := range r.Fields {
 		if f.Kind != "required" {
 			continue

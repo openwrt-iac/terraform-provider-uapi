@@ -14,7 +14,7 @@ Snmpd group.
 
 ```terraform
 resource "uapi_snmpd_group" "example" {
-  group = "example"
+  group = "ro_group"
 }
 ```
 
