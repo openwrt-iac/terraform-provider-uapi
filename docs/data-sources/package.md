@@ -23,7 +23,7 @@ data "uapi_package" "curl" {
 
 ### Required
 
-- `id` (String) Resource id to look up.
+- `id` (String) The package name to look up: uapi uses the name as the id.
 
 ### Read-Only
 

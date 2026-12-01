@@ -11,6 +11,10 @@ func dsIDAttribute() dsschema.StringAttribute {
 	return dsschema.StringAttribute{Required: true, Description: "Resource id to look up."}
 }
 
+func dsNameIDAttribute(what string) dsschema.StringAttribute {
+	return dsschema.StringAttribute{Required: true, Description: "The " + what + " name to look up: uapi uses the name as the id."}
+}
+
 func dsManagedAttribute() dsschema.BoolAttribute {
 	return dsComputedBool("Whether the underlying uci section is uapi-managed.")
 }

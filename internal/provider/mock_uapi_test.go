@@ -527,7 +527,12 @@ func (m *mockUAPI) handleCollectionCreate(w http.ResponseWriter, r *http.Request
 		m.store[coll] = map[string]map[string]any{}
 	}
 	m.store[coll][id] = body
-	writeJSON(w, http.StatusOK, m.withRuntime(coll, body), etagOf(body))
+	out := m.withRuntime(coll, body)
+	if coll == "/packages/feeds" {
+		// uapi returns update_status to the create only, never to a read.
+		out["update_status"] = "ok"
+	}
+	writeJSON(w, http.StatusOK, out, etagOf(body))
 }
 
 func (m *mockUAPI) handleItem(w http.ResponseWriter, r *http.Request, coll, id string) {

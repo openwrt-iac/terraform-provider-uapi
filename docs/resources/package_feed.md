@@ -31,9 +31,9 @@ resource "uapi_package_feed" "custom" {
 
 - `enabled` (Boolean) Whether the feed is enabled.
 - `filename` (String) Feed list filename on the router.
-- `id` (String) Stable resource id assigned by uapi (a prefixed ULID).
+- `id` (String) Resource id: uapi uses the feed name as the id.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
-- `update_status` (String) Status of the last feed update.
+- `update_status` (String) Status of the `apk update` that uapi ran after the create: `ok` when it refreshed every feed, otherwise why it failed. uapi returns it only to the create, so the value stays as the create set it. An imported feed reads null. A feed that an older provider refreshed also stays null, because uapi does not return the value again.
 
 ## Import
 
@@ -42,6 +42,6 @@ Import is supported using the following syntax:
 The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
 
 ```shell
-# A package feed is imported by its id.
-terraform import uapi_package_feed.custom f_01HX0000000000000000000000
+# A package feed is imported by its name.
+terraform import uapi_package_feed.custom custom
 ```
