@@ -111,6 +111,14 @@ resource "uapi_network_wireguard_peer" "t" {
   ip   = "192.168.9.2"
   macs = ["02:00:00:00:00:09"]
 }`},
+		{typ: "uapi_dhcp_domain", hcl: `resource "uapi_dhcp_domain" "t" {
+  name = "accnas.lan"
+  ip   = "192.168.9.10"
+}`},
+		{typ: "uapi_dhcp_cname", hcl: `resource "uapi_dhcp_cname" "t" {
+  cname  = "accfiles.lan"
+  target = "accnas.lan"
+}`},
 		{typ: "uapi_dhcp_server", hcl: `resource "uapi_dhcp_server" "t" {
   interface = "lan"
 }`},

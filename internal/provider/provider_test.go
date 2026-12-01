@@ -28,7 +28,7 @@ func TestProviderSchema(t *testing.T) {
 		"uapi_firewall_rule", "uapi_firewall_zone", "uapi_firewall_redirect",
 		"uapi_network_interface", "uapi_network_device",
 		"uapi_wireless_device", "uapi_wireless_interface",
-		"uapi_dhcp_host", "uapi_system",
+		"uapi_dhcp_host", "uapi_dhcp_domain", "uapi_dhcp_cname", "uapi_system",
 		"uapi_authorized_key", "uapi_system_password",
 		"uapi_mwan3_interface", "uapi_mwan3_globals", "uapi_usteer_config",
 	}
@@ -42,7 +42,7 @@ func TestProviderSchema(t *testing.T) {
 		"uapi_firewall_rule", "uapi_firewall_zone", "uapi_firewall_redirect",
 		"uapi_network_interface", "uapi_network_device",
 		"uapi_wireless_device", "uapi_wireless_interface",
-		"uapi_dhcp_host", "uapi_system", "uapi_dhcp_leases",
+		"uapi_dhcp_host", "uapi_dhcp_domain", "uapi_dhcp_cname", "uapi_system", "uapi_dhcp_leases",
 		"uapi_dhcp_leases6", "uapi_authorized_key",
 		"uapi_whoami", "uapi_healthz", "uapi_diagnostics",
 	}
