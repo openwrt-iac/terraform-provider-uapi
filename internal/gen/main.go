@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"go/format"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -79,6 +80,9 @@ func main() {
 		if _, ok := examples[d.Type]; !ok && (r.Nested != nil || r.hasRequired()) {
 			fail("descriptor %s: add its resource.tf body to examples in examples.go", d.Type)
 		}
+		if msg := writeDescsProblem(r, d); msg != "" {
+			fail("descriptor %s: %s", d.Type, msg)
+		}
 		writeGo(fmt.Sprintf("internal/provider/%s_resource.go", d.Type), renderResource(r))
 		resCtors = append(resCtors, "New"+r.Pascal+"Resource")
 		writeExample("resources/uapi_"+d.Type, r)
@@ -99,7 +103,8 @@ type field struct {
 	GoType     string // "types.String" | "types.Int64" | "types.Bool" | "types.List"
 	Kind       string // "required" | "optcomp" | "optclear" | "writeonly" | "createonly" | "computedbool" | "computedstring" | "intstr"
 	Desc       string
-	Deprecated bool // spec `deprecated: true`: emit a DeprecationMessage
+	WriteDesc  string // the sentences of descriptor.WriteDescs, which only the resource gives
+	Deprecated bool   // spec `deprecated: true`: emit a DeprecationMessage
 	// NullRefused marks an optcomp field whose null read is a stored value that
 	// the daemon refuses or that uapi cannot read, while an absent one reads the
 	// spec default. Its plan
@@ -137,6 +142,49 @@ type resModel struct {
 	// SchemaVersion mirrors the descriptor's; > 0 emits a schema Version and
 	// requires a matching StateUpgrader (see state_upgrades.go).
 	SchemaVersion int
+}
+
+// resourceOnlyText finds the plain cases of a sentence that belongs in
+// WriteDescs. Advice such as "set it to false" passes it.
+var resourceOnlyText = regexp.MustCompile(`(?i)\b(the|a|an|next|each|every) (configuration|plan|apply)\b`)
+
+func writeDescsProblem(r resModel, d descriptor) string {
+	// A createonly field takes its text from the spec, which the overlay cannot move.
+	check := func(f field) bool {
+		return d.GenDataSource && f.Kind != "writeonly" && f.Kind != "createonly" && resourceOnlyText.MatchString(f.Desc)
+	}
+	names := map[string]bool{}
+	for _, f := range r.Fields {
+		names[f.Name] = true
+		if check(f) {
+			return fmt.Sprintf("the description of %s speaks of the configuration, a plan or an apply, which a data source has none of: move that sentence to WriteDescs", f.Name)
+		}
+	}
+	if r.Nested != nil {
+		for _, f := range r.Nested.Fields {
+			if check(f) {
+				return fmt.Sprintf("the description of %s.%s speaks of the configuration, a plan or an apply, which a data source has none of: move that sentence to the WriteDesc of the field in its nested block", r.Nested.Name, f.Name)
+			}
+		}
+	}
+	keys := make([]string, 0, len(d.WriteDescs))
+	for k := range d.WriteDescs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if !names[k] {
+			return fmt.Sprintf("WriteDescs names %s, which is not a field: a field of a nested block takes its own WriteDesc", k)
+		}
+	}
+	return ""
+}
+
+func (f field) resourceDesc() string {
+	if w := strings.TrimSpace(f.WriteDesc); w != "" {
+		return f.Desc + " " + w
+	}
+	return f.Desc
 }
 
 func (r resModel) hasRequired() bool {
@@ -222,7 +270,7 @@ func buildResource(d descriptor, props, writable map[string]specProp, required [
 		if _, ok := writable[n]; !ok {
 			p.ReadOnly = true
 		}
-		f := field{Name: n, GoName: pascal(n), Desc: d.Desc(n), Deprecated: p.Deprecated}
+		f := field{Name: n, GoName: pascal(n), Desc: d.Desc(n), WriteDesc: d.WriteDescs[n], Deprecated: p.Deprecated}
 		// createonly fields (e.g. an interface `name`): caller-supplied at create,
 		// immutable, never returned, rejected on PUT/PATCH. Use the spec's own
 		// description since these are too special for the commonDesc table.

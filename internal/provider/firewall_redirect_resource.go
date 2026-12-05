@@ -85,7 +85,7 @@ func (r *firewallRedirectResource) Schema(_ context.Context, _ resource.SchemaRe
 					"dest_port": optionalComputedString("Internal destination port or range to rewrite to."),
 					"proto":     optionalComputedStringList("Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those."),
 					"family":    optionalComputedString("Address family: any, ipv4, or ipv6."),
-					"mark":      optionalComputedString("Match an fwmark as a value or value/mask, decimal or `0x` hex. Prefix with `!` to negate."),
+					"mark":      optionalComputedString("Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it."),
 				},
 			},
 		},

@@ -34,7 +34,7 @@ resource "uapi_network_wireguard_peer" "example" {
 - `description` (String) uci option description.
 - `disabled` (Boolean) Whether the entry is disabled.
 - `endpoint_host` (String) uci option endpoint_host.
-- `endpoint_port` (Number) UDP port of the endpoint. A service name that uci holds, such as `https`, reads as its port from /etc/services, as the proto handler resolves it. A name that does not resolve reads 0, and the handler then leaves the endpoint out. uapi refuses every write of the peer while the port reads 0, so set a port. A peer with an `endpoint_host` and no port reads null, and the handler gives wg port 51820 for it.
+- `endpoint_port` (Number) UDP port of the endpoint. A service name that uci holds, such as `https`, reads as its port from /etc/services, as the proto handler resolves it. A name that does not resolve reads 0, and the handler then leaves the endpoint out. A peer with an `endpoint_host` and no port reads null, and the handler gives wg port 51820 for it. uapi refuses every write of the peer while the port reads 0, so set a port.
 - `id` (String) Resource id. Set it at create to choose the uci section name (e.g. `lan`); omit it to let uapi assign a prefixed ULID. Create-only: changing it forces replacement.
 - `persistent_keepalive` (Number) Seconds between keepalive packets. 0 or unset turns them off. A stored value that the proto handler cannot read, such as `25x`, reads -1, and the handler then leaves the keepalive out. uapi refuses every write of the peer while the keepalive reads -1, so set a value.
 - `preshared_key` (String, Sensitive) WireGuard preshared key. Write-only: never returned by the API.

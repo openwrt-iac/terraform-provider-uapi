@@ -42,7 +42,7 @@ resource "uapi_wireless_interface" "example" {
 - `isolate` (Boolean) uci option isolate.
 - `key` (String, Sensitive) Encryption passphrase. Write-only: never returned by the API.
 - `mobility_domain` (String) 802.11r mobility domain, 4 hex digits. Unset, OpenWrt derives it from the SSID. Needs uapi 3.2.0 or later.
-- `mode` (String) Operating mode: `ap`, `sta`, `adhoc`, `monitor` or `mesh`. A section without a mode reads null, and wifi-scripts sets up nothing for it. uapi stores no mode when the configuration sets none, so set `ap` for an access point. A read also gives `wds` or `ahdemo`, which wifi-scripts skips and uapi refuses in a write.
+- `mode` (String) Operating mode: `ap`, `sta`, `adhoc`, `monitor` or `mesh`. A section without a mode reads null, and wifi-scripts sets up nothing for it. A read also gives `wds` or `ahdemo`, which wifi-scripts skips and uapi refuses in a write. uapi stores no mode when the configuration sets none, so set `ap` for an access point.
 - `nasid` (String) 802.11r NAS identifier of this access point. Needs uapi 3.2.0 or later.
 - `network` (List of String) Network interfaces that this SSID joins. A read gives a list, also for one network that uci holds as a string. A list since provider 4.0.
 - `pmk_r1_push` (Boolean) Whether the PMK-R1 is pushed to the other key holders instead of being pulled by them. Defaults to false. Needs uapi 3.2.0 or later.

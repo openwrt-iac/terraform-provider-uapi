@@ -15,6 +15,7 @@ func modelField(f field) string {
 }
 
 func resAttr(f field) string {
+	f.Desc = f.resourceDesc()
 	switch f.Kind {
 	case "required":
 		switch f.GoType {
