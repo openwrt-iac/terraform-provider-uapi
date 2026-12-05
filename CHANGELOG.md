@@ -6,6 +6,14 @@ line). Format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- **The `instance` description of `uapi_dhcp_host`, `uapi_dhcp_domain` and
+  `uapi_dhcp_cname`** now says that each apply fails with `422 conflict` while the
+  configuration holds a name that matches no `uapi_dhcp_dnsmasq` section, and how to fix
+  it. It also says that only a stored list of two or more values reads as one string that
+  matches no section, and, for `uapi_dhcp_host`, that odhcpd and unbound ignore the field
+  (#81).
+
 ## [4.1.0] - 2026-12-01
 
 Tracks uapi 4.1.0. It adds `uapi_dhcp_domain` and `uapi_dhcp_cname`, and the cause of a
