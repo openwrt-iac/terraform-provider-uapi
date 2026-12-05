@@ -27,7 +27,7 @@ data "uapi_firewall_redirect" "example" {
 
 ### Read-Only
 
-- `enabled` (Boolean) Whether the redirect is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section. The next apply then removes that value, and the attribute reads its default, unless the configuration sets it.
+- `enabled` (Boolean) Whether the redirect is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section.
 - `etag` (String) Opaque ETag of the resource's current state.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
 - `match` (Attributes) Match conditions. (see [below for nested schema](#nestedatt--match))
@@ -46,7 +46,7 @@ Read-Only:
 - `dest_port` (String) Internal destination port or range to rewrite to.
 - `dest_zone` (String) Destination firewall zone name.
 - `family` (String) Address family: any, ipv4, or ipv6.
-- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. Prefix with `!` to negate.
+- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it.
 - `proto` (List of String) Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those.
 - `src_dip` (String) With target DNAT, the external destination address to match, which also selects the address used for NAT reflection. With target SNAT, the address to rewrite the source to, and required.
 - `src_dport` (String) With target DNAT, the incoming (destination) port or range to redirect. With target SNAT, the source port to rewrite to.

@@ -34,19 +34,19 @@ resource "uapi_sqm_queue" "example" {
 - `egress_ecn` (String) ECN on the egress queues of a codel, pie or red qdisc: `ECN` or `NOECN`. LuCI proposes `NOECN`, but unset reads `ECN`, which sqm-scripts applies.
 - `elimit` (Number) Hard limit of the egress queues (LuCI "Hard queue limit"). Unset uses the default limit of the qdisc.
 - `enabled` (Boolean) Whether sqm-scripts starts SQM on this device. It starts a queue only when `enabled` is 1, so an unset value, or a word such as `yes`, `on` or `true`, reads false.
-- `eqdisc_opts` (String) Words that sqm-scripts appends to each tc qdisc command of the egress. uapi does not check them. When tc refuses them, sqm-scripts logs the error and does not set the queue up, while the apply still succeeds.
+- `eqdisc_opts` (String) Words that sqm-scripts appends to each tc qdisc command of the egress. uapi does not check them. When tc refuses them, sqm-scripts logs the error and does not set the queue up. The apply still succeeds.
 - `etarget` (String) Latency target of the egress queues, such as `5ms`, with the unit s, ms or us. `default` uses the default of the qdisc. Unset, sqm-scripts computes one from the rate.
 - `id` (String) Resource id. Set it at create to choose the uci section name (e.g. `lan`); omit it to let uapi assign a prefixed ULID. Create-only: changing it forces replacement.
 - `ilimit` (Number) Hard limit of the ingress queues (LuCI "Hard queue limit"). Unset uses the default limit of the qdisc.
 - `ingress_ecn` (String) ECN on the ingress queues of a codel, pie or red qdisc: `ECN` or `NOECN`. Unset reads `ECN`, which sqm-scripts applies.
-- `iqdisc_opts` (String) Words that sqm-scripts appends to each tc qdisc command of the ingress. uapi does not check them. When tc refuses them, sqm-scripts logs the error and does not set the queue up, while the apply still succeeds.
+- `iqdisc_opts` (String) Words that sqm-scripts appends to each tc qdisc command of the ingress. uapi does not check them. When tc refuses them, sqm-scripts logs the error and does not set the queue up. The apply still succeeds.
 - `itarget` (String) Latency target of the ingress queues, such as `5ms`, with the unit s, ms or us. `default` uses the default of the qdisc. Unset, sqm-scripts computes one from the rate.
 - `linklayer` (String) Link layer that the shaper accounts for: `none`, `ethernet` or `atm`. Unset reads `none`.
 - `linklayer_adaptation_mechanism` (String) How the shaper accounts for the link layer: `default`, `cake`, `htb_private` or `tc_stab`. `default` uses the accounting of cake for qdisc cake, and tc_stab for the others. Unset reads `default`.
 - `linklayer_advanced` (Boolean) LuCI's "Advanced Linklayer Options" flag. sqm-scripts does not read it, and applies `tc_mtu`, `tc_tsize`, `tc_mpu` and `linklayer_adaptation_mechanism` whatever it holds. LuCI shows those fields only while it is true.
 - `overhead` (Number) Per-packet overhead in bytes for the link-layer accounting. Unset reads 0.
 - `qdisc` (String) Queueing discipline, such as `cake` or `fq_codel`. Unset, sqm-scripts uses fq_codel.
-- `qdisc_advanced` (Boolean) LuCI's "Advanced Configuration" flag. sqm-scripts does not read it, and applies `squash_dscp`, `squash_ingress`, `ingress_ecn` and `egress_ecn` whatever it holds. LuCI shows those fields only while it is true, so set it with them for a LuCI user to see them.
+- `qdisc_advanced` (Boolean) LuCI's "Advanced Configuration" flag. sqm-scripts does not read it, and applies `squash_dscp`, `squash_ingress`, `ingress_ecn` and `egress_ecn` whatever it holds. LuCI shows those fields only while it is true. Set it with those fields for a LuCI user to see them.
 - `qdisc_really_really_advanced` (Boolean) LuCI's "Dangerous Configuration" flag. sqm-scripts does not read it, and applies `ilimit`, `elimit`, `itarget`, `etarget`, `iqdisc_opts` and `eqdisc_opts` whatever it holds. LuCI shows those fields only while it and `qdisc_advanced` are true.
 - `script` (String) Shaper script in /usr/lib/sqm, such as `piece_of_cake.qos`, `simple.qos`, `simplest.qos`, `layer_cake.qos` or `simplest_tbf.qos`.
 - `squash_dscp` (Boolean) Whether the ingress shaper clears the DSCP marks (LuCI "Squash DSCP"). Unset reads true, as sqm-scripts applies it.

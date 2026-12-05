@@ -27,7 +27,7 @@ data "uapi_firewall_rule" "example" {
 
 ### Read-Only
 
-- `enabled` (Boolean) Whether the rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section. The next apply then removes that value, and the attribute reads its default, unless the configuration sets it.
+- `enabled` (Boolean) Whether the rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section.
 - `etag` (String) Opaque ETag of the resource's current state.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
 - `match` (Attributes) Match conditions. (see [below for nested schema](#nestedatt--match))
@@ -35,7 +35,7 @@ data "uapi_firewall_rule" "example" {
 - `set_dscp` (String) DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or value 0-63 to set. Required by target DSCP.
 - `set_mark` (String) fwmark to set, as a value or value/mask (decimal or `0x` hex). Target MARK requires this or `set_xmark`.
 - `set_xmark` (String) fwmark to set with XOR semantics, as a value or value/mask. The alternative to `set_mark` for target MARK.
-- `target` (String) What to do with matched traffic: `ACCEPT`, `REJECT`, `DROP`, `NOTRACK`, `MARK` or `DSCP`. A read also gives `HELPER`, which LuCI writes for a conntrack helper rule. uapi does not model the helper and refuses `HELPER` in a create and in a PUT, because a PUT removes the `set_helper` option and firewall4 skips a HELPER rule without it. The provider updates a rule with a PUT, so it can read such a rule but not update it.
+- `target` (String) What to do with matched traffic: `ACCEPT`, `REJECT`, `DROP`, `NOTRACK`, `MARK` or `DSCP`. A read also gives `HELPER`, which LuCI writes for a conntrack helper rule. uapi does not model the helper and refuses `HELPER` in a create and in a PUT, because a PUT removes the `set_helper` option and firewall4 skips a HELPER rule without it.
 
 <a id="nestedatt--match"></a>
 ### Nested Schema for `match`
@@ -45,10 +45,10 @@ Read-Only:
 - `dest_ip` (List of String) Destination IP addresses or CIDRs.
 - `dest_port` (List of String) Destination ports.
 - `dest_zone` (String) Destination firewall zone name.
-- `dscp` (String) Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. Prefix with `!` to negate.
+- `dscp` (String) Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. A `!` prefix negates it.
 - `family` (String) Address family: any, ipv4, or ipv6.
-- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. Prefix with `!` to negate.
+- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it.
 - `proto` (List of String) Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those.
 - `src_ip` (List of String) Source IP addresses or CIDRs.
 - `src_port` (List of String) Source ports.
-- `src_zone` (String) Source firewall zone name. Omit it for an output-chain rule; target NOTRACK requires a real zone name here (not the `*` wildcard).
+- `src_zone` (String) Source firewall zone name. An output-chain rule has none. Target NOTRACK requires a real zone name here (not the `*` wildcard).

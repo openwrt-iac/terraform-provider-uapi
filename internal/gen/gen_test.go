@@ -6,6 +6,7 @@ import (
 	"go/format"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -40,7 +41,7 @@ func fixtureProps() map[string]specProp {
 func fixtureNested() *nested {
 	return &nested{Name: "match", GoType: "labThingMatch", Fields: []field{
 		{Name: "k", GoName: "K", GoType: "types.String", Kind: "required", Desc: "k."},
-		{Name: "vs", GoName: "Vs", GoType: "types.List", Kind: "optcomp", Desc: "vs."},
+		{Name: "vs", GoName: "Vs", GoType: "types.List", Kind: "optcomp", Desc: "vs.", WriteDesc: "Resource-only vs."},
 	}}
 }
 
@@ -49,6 +50,8 @@ func goldenCases() map[string]string {
 		Type: "lab_thing", Schema: "LabThings", Collection: "lab/things",
 		Kind: "collection", Label: "lab thing", GenDataSource: true, Nested: fixtureNested(),
 		CreateOnly: []string{"wgname", "lockedname"}, IntStr: []string{"tuner"},
+		// `tags` is also scoped, which pins the order: Descs, scope, WriteDescs.
+		WriteDescs: map[string]string{"tags": "Resource-only tags.", "clearable": "Resource-only clearable."},
 	}
 	singleton := descriptor{
 		Type: "lab_single", Schema: "LabSingle", Collection: "lab/single",
@@ -83,6 +86,7 @@ func goldenCases() map[string]string {
 		Type: "lab_radio", Schema: "LabRadios", Collection: "lab/radios",
 		Kind: "collection", Label: "lab radio", GenDataSource: true, Runtime: "wireless",
 		CreateOnly: []string{"wgname", "lockedname"}, IntStr: []string{"tuner"},
+		WriteDescs: map[string]string{"tags": "Resource-only tags."},
 	}
 	rr := buildResource(withRuntime, fixtureProps(), fixtureProps(), []string{"name"})
 	// The wireguard runtime shape, for the peer data source.
@@ -90,6 +94,7 @@ func goldenCases() map[string]string {
 		Type: "lab_wg", Schema: "LabWgs", Collection: "lab/wgs",
 		Kind: "collection", Label: "lab wg", GenDataSource: true, Runtime: "wireguard",
 		CreateOnly: []string{"wgname", "lockedname"}, IntStr: []string{"tuner"},
+		WriteDescs: map[string]string{"tags": "Resource-only tags."},
 	}
 	wr := buildResource(withWgRuntime, fixtureProps(), fixtureProps(), []string{"name"})
 	// A PatchUpdates resource: the Update is an unconditional merge PATCH.
@@ -130,5 +135,50 @@ func TestGoldenRender(t *testing.T) {
 		if string(formatted) != string(want) {
 			t.Errorf("%s drifted from golden; run `go test ./internal/gen -update` and review the diff", name)
 		}
+	}
+}
+
+func TestWriteDescsProblem(t *testing.T) {
+	model := func() resModel {
+		return resModel{
+			Fields: []field{
+				{Name: "name", Kind: "optcomp", Desc: "Name."},
+				{Name: "key", Kind: "writeonly", Desc: "Removing it from the configuration keeps it."},
+				{Name: "wgname", Kind: "createonly", Desc: "Spec text: ignored after the apply that created it."},
+			},
+			Nested: &nested{Name: "match", Fields: []field{{Name: "k", Kind: "required", Desc: "k."}}},
+		}
+	}
+	cases := []struct {
+		name   string
+		change func(*resModel, *descriptor)
+		want   string
+	}{
+		{"clean", func(*resModel, *descriptor) {}, ""},
+		{"field", func(r *resModel, _ *descriptor) { r.Fields[0].Desc = "Name. Unset, the configuration keeps it." }, "description of name"},
+		{"capital", func(r *resModel, _ *descriptor) { r.Fields[0].Desc = "Name. The apply still succeeds." }, "description of name"},
+		{"nested", func(r *resModel, _ *descriptor) { r.Nested.Fields[0].Desc = "k. When it changes, the plan sets it." }, "description of match.k"},
+		{"no data source", func(r *resModel, d *descriptor) {
+			r.Fields[0].Desc = "Name. The apply still succeeds."
+			d.GenDataSource = false
+		}, ""},
+		{"unknown key", func(_ *resModel, d *descriptor) { d.WriteDescs["nope"] = "x." }, "WriteDescs names nope"},
+		{"nested key", func(_ *resModel, d *descriptor) { d.WriteDescs["k"] = "x." }, "WriteDescs names k"},
+	}
+	for _, c := range cases {
+		r := model()
+		d := descriptor{GenDataSource: true, WriteDescs: map[string]string{"name": "Removing it from the configuration removes it."}}
+		c.change(&r, &d)
+		got := writeDescsProblem(r, d)
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestResourceDescTrimsWriteDesc(t *testing.T) {
+	f := field{Desc: "Read.", WriteDesc: " Write. "}
+	if got := f.resourceDesc(); got != "Read. Write." {
+		t.Errorf("resourceDesc = %q", got)
 	}
 }

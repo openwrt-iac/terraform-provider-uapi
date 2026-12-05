@@ -54,13 +54,13 @@ Optional:
 - `dest_ip` (List of String) Destination IP addresses or CIDRs.
 - `dest_port` (List of String) Destination ports.
 - `dest_zone` (String) Destination firewall zone name.
-- `dscp` (String) Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. Prefix with `!` to negate.
+- `dscp` (String) Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. A `!` prefix negates it.
 - `family` (String) Address family: any, ipv4, or ipv6.
-- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. Prefix with `!` to negate.
+- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it.
 - `proto` (List of String) Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those.
 - `src_ip` (List of String) Source IP addresses or CIDRs.
 - `src_port` (List of String) Source ports.
-- `src_zone` (String) Source firewall zone name. Omit it for an output-chain rule; target NOTRACK requires a real zone name here (not the `*` wildcard).
+- `src_zone` (String) Source firewall zone name. An output-chain rule has none. Target NOTRACK requires a real zone name here (not the `*` wildcard).
 
 ## Import
 

@@ -50,13 +50,13 @@ resource "uapi_firewall_nat" "example" {
 Optional:
 
 - `dest_ip` (String) Destination address to match, in the same forms as `src_ip`.
-- `dest_port` (String) Destination port or range to match. Prefix with `!` to negate.
+- `dest_port` (String) Destination port or range to match. A `!` prefix negates it.
 - `device` (String) Outbound interface name to match.
 - `family` (String) Address family: any, ipv4, or ipv6. Unset means IPv4 only, firewall4's backwards-compatible default for NAT; set `any` for dual-stack.
-- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. Prefix with `!` to negate.
+- `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it.
 - `proto` (List of String) Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those. Defaults to all when unset.
-- `src_ip` (String) Source address to match: an address, a prefix in either family, or a uci network name. Prefix with `!` to negate.
-- `src_port` (String) Source port or range to match. Prefix with `!` to negate.
+- `src_ip` (String) Source address to match: an address, a prefix in either family, or a uci network name. A `!` prefix negates it.
+- `src_port` (String) Source port or range to match. A `!` prefix negates it.
 - `src_zone` (String) Outbound (postrouting) zone this rule applies to. Unset matches all egress traffic.
 
 ## Import

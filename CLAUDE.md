@@ -56,6 +56,11 @@ The curated CRUD/singleton resources and their data sources are **generated** by
   description.
 - `internal/gen/descriptors.go`: the hand-maintained overlay supplying what the spec cannot express:
   required-ness, nested `match` structure, the `runtime` sub-shape, and Optional-vs-Optional+Computed.
+  A data source reuses the `Descs` text of its resource, so a sentence about the configuration, a
+  plan or an apply goes in `WriteDescs`, which only the resource gives. Advice to the reader, such
+  as "set it to `[]`", goes there too, and a field of a nested block takes its own `WriteDesc`. The
+  generator fails only when such a text puts `the`, `a`, `an`, `next`, `each` or `every` before
+  `configuration`, `plan` or `apply`, so no check finds the other cases.
 
 The generator is **idempotent** (CI fails if committed output drifts from a fresh run) and must stay
 that way: no `Date.now()`/random/map-iteration-order in emitted output. Do not hand-edit the

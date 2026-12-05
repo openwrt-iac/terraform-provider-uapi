@@ -13,6 +13,10 @@ line). Format follows Keep a Changelog.
   it. It also says that only a stored list of two or more values reads as one string that
   matches no section, and, for `uapi_dhcp_host`, that odhcpd and unbound ignore the field
   (#81).
+- **The data sources leave out the description sentences that only a resource needs**:
+  the ones about the configuration, a plan or an apply, and the advice on what to write.
+  Examples are how to clear `instance` of `uapi_dhcp_host` or the policies of
+  `uapi_firewall_zone`, and "so set a port" on `uapi_network_wireguard_peer` (#81).
 
 ## [4.1.0] - 2026-12-01
 
