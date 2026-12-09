@@ -6,6 +6,17 @@ line). Format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- **`uapi_network_interface` takes a `uapi_openvpn_instance` of provider 3.x through a
+  `moved` block**, with Terraform 1.8 or later or OpenTofu 1.10 or later. The tunnel keeps
+  its id, `proto` becomes `ovpnproto`, and the write-only paths `key`, `tls_auth` and
+  `pkcs12` stay in state. Before, provider 4 had no schema for such a state. So each
+  instance had to leave the state on provider 3.5, and after the import on 4.0 the first
+  apply wrote the paths again (#84).
+- The guide "Migrating from provider 3.x to 4.0" gives two `jq` programs. One finds the
+  values that uapi 4.0 refuses in the state of provider 3.5. The other lists the values
+  that the first plan on provider 4 removes from the router (#84).
+
 ### Fixed
 - **The `instance` description of `uapi_dhcp_host`, `uapi_dhcp_domain` and
   `uapi_dhcp_cname`** now says that each apply fails with `422 conflict` while the
