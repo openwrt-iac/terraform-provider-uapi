@@ -6,6 +6,12 @@ line). Format follows Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- The guide "Managing uci sections that no resource covers" shows how to manage such a
+  section with `restapi_object` of Mastercard/restapi on the `/raw` passthrough of uapi,
+  outside this provider. It lists the section types that uapi covers, the token scopes, and
+  the settings that keep the plan stable (#88).
+
 ## [4.1.1] - 2026-12-10
 
 Tracks uapi 4.1.1. Its spec changes only descriptions, so this release works with uapi
