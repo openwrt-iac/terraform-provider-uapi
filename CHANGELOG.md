@@ -6,6 +6,13 @@ line). Format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [4.1.1] - 2026-12-10
+
+Tracks uapi 4.1.1. Its spec changes only descriptions, so this release works with uapi
+4.1.0 too. A `moved` block now takes a `uapi_openvpn_instance` of provider 3.x into
+`uapi_network_interface`, and the guide "Migrating from provider 3.x to 4.0" gives its
+checks as `jq` programs. The other changes are descriptions: no attribute changes.
+
 ### Added
 - **`uapi_network_interface` takes a `uapi_openvpn_instance` of provider 3.x through a
   `moved` block**, with Terraform 1.8 or later or OpenTofu 1.10 or later. The tunnel keeps
