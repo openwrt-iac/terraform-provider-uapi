@@ -123,7 +123,9 @@ read-only observed state, surfaced only on the data sources, never on the resour
 The registry "Guides" section has worked examples for the patterns that are easy to get wrong:
 the **firewall rules / redirects / forwardings** guide (the nested `match` vs flat distinction)
 and the **referencing other resources** guide (`.id` vs kernel-name references, and destroy
-semantics).
+semantics). For a uci section that no uapi resource covers, the **uci sections that no resource
+covers** guide gives an escape hatch outside this provider: Mastercard/restapi on the `/raw`
+passthrough of uapi.
 
 A minimal SNMP v2c read-only setup wires com2sec -> group -> access (each references the
 previous), and needs the `snmpd` package installed:
