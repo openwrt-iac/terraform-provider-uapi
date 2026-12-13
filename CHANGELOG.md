@@ -12,6 +12,20 @@ line). Format follows Keep a Changelog.
   outside this provider. It lists the section types that uapi covers, the token scopes, and
   the settings that keep the plan stable (#88).
 
+### Fixed
+- The description of `invalid_sections` on the data source `uapi_diagnostics` said that a
+  write rejects each section in the list. Some errors come only from the validation sweep,
+  and a write does not refuse a section for them. The description now says so, and gives
+  examples that are not a complete list:
+  - A `uapi_network_wireguard_peer` that keeps its interface down. A write of the peer
+    still fails for an invalid key or endpoint.
+  - With uapi 4.1.2 or later, a `uapi_dhcp_odhcpd` field that a later `config odhcpd`
+    section sets.
+  - With uapi 4.2.0 or later, a stored option of `uapi_wireless_interface`, such as `ocv`
+    or `time_zone`, that stops the daemon or the radio.
+
+  It also says that an entry with a null `id` and the code `sweep_failed` names no section.
+
 ## [4.1.1] - 2026-12-10
 
 Tracks uapi 4.1.1. Its spec changes only descriptions, so this release works with uapi
