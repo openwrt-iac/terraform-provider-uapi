@@ -3,12 +3,12 @@
 page_title: "uapi_diagnostics Data Source - uapi"
 subcategory: ""
 description: |-
-  Runtime diagnostics: loaded resources, uptime, lock state, and an optional sweep for sections a write would reject.
+  Runtime diagnostics: loaded resources, uptime, lock state, and an optional sweep for sections that hold an error.
 ---
 
 # uapi_diagnostics (Data Source)
 
-Runtime diagnostics: loaded resources, uptime, lock state, and an optional sweep for sections a write would reject.
+Runtime diagnostics: loaded resources, uptime, lock state, and an optional sweep for sections that hold an error.
 
 ## Example Usage
 
@@ -38,7 +38,7 @@ check "no_interrupted_writes" {
 ### Read-Only
 
 - `interrupted_writes` (Attributes List) Writes whose request process stopped after the commit and before the write finished: uhttpd killed it (a client disconnect or `script_timeout`), or the write threw. The commit can be in uci with no check, no restore and no answer to the client. Report only: uapi corrects nothing, and the records stay until a reboot. Empty when no write was interrupted. (see [below for nested schema](#nestedatt--interrupted_writes))
-- `invalid_sections` (Attributes List) Sections a write would reject today, whether or not Terraform manages them. Populated only when `validate` is set. An empty list next to a non-empty `skipped_for_scope` means the token was not allowed to look, not that nothing is wrong. (see [below for nested schema](#nestedatt--invalid_sections))
+- `invalid_sections` (Attributes List) Sections that hold an error, whether or not Terraform manages them. A write of such a section fails with 422 until it fixes each error. Some errors come only from the sweep, such as a `uapi_network_wireguard_peer` that keeps its interface down. A write does not check them, so it succeeds. Populated only when `validate` is set. An empty list next to a non-empty `skipped_for_scope` means the token was not allowed to look, not that nothing is wrong. (see [below for nested schema](#nestedatt--invalid_sections))
 - `limits` (Attributes) The request bounds that uapi applies: the `config limits` options of /etc/config/uapi, with the compiled default where an option is absent or out of bounds. An option can lower a bound, not raise it. (see [below for nested schema](#nestedatt--limits))
 - `lock_state` (Attributes) Current advisory lock holders. (see [below for nested schema](#nestedatt--lock_state))
 - `management_path` (Attributes) Which interface this request arrived through. Absent when the inbound address or its route could not be determined. (see [below for nested schema](#nestedatt--management_path))
@@ -70,7 +70,7 @@ Read-Only:
 
 Read-Only:
 
-- `errors` (Attributes List) Why the section would be rejected. (see [below for nested schema](#nestedatt--invalid_sections--errors))
+- `errors` (Attributes List) The errors that the section holds. (see [below for nested schema](#nestedatt--invalid_sections--errors))
 - `id` (String) Section id.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
 - `resource` (String) Resource in slash form, e.g. `firewall/rules`.
