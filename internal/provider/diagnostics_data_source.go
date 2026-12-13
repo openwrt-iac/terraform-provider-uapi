@@ -106,7 +106,7 @@ func (d *diagnosticsDataSource) Configure(_ context.Context, req datasource.Conf
 
 func (d *diagnosticsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = dsschema.Schema{
-		Description: "Runtime diagnostics: loaded resources, uptime, lock state, and an optional sweep for sections a write would reject.",
+		Description: "Runtime diagnostics: loaded resources, uptime, lock state, and an optional sweep for sections that hold an error.",
 		Attributes: map[string]dsschema.Attribute{
 			"validate": dsschema.BoolAttribute{
 				Optional: true,
@@ -158,9 +158,11 @@ func (d *diagnosticsDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			},
 			"invalid_sections": dsschema.ListNestedAttribute{
 				Computed: true,
-				Description: "Sections a write would reject today, whether or not Terraform manages them. Populated only " +
-					"when `validate` is set. An empty list next to a non-empty `skipped_for_scope` means the token was " +
-					"not allowed to look, not that nothing is wrong.",
+				Description: "Sections that hold an error, whether or not Terraform manages them. A write of such a section " +
+					"fails with 422 until it fixes each error. Some errors come only from the sweep, such as a " +
+					"`uapi_network_wireguard_peer` that keeps its interface down. A write does not check them, so it " +
+					"succeeds. Populated only when `validate` is set. An empty list next to a non-empty " +
+					"`skipped_for_scope` means the token was not allowed to look, not that nothing is wrong.",
 				NestedObject: dsschema.NestedAttributeObject{
 					Attributes: map[string]dsschema.Attribute{
 						"resource": dsComputedString("Resource in slash form, e.g. `firewall/rules`."),
@@ -168,7 +170,7 @@ func (d *diagnosticsDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 						"managed":  dsComputedBool("Whether the underlying uci section is uapi-managed."),
 						"errors": dsschema.ListNestedAttribute{
 							Computed:    true,
-							Description: "Why the section would be rejected.",
+							Description: "The errors that the section holds.",
 							NestedObject: dsschema.NestedAttributeObject{
 								Attributes: map[string]dsschema.Attribute{
 									"field":   dsComputedString("Offending field."),

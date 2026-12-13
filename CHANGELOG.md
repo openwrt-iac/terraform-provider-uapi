@@ -12,6 +12,12 @@ line). Format follows Keep a Changelog.
   outside this provider. It lists the section types that uapi covers, the token scopes, and
   the settings that keep the plan stable (#88).
 
+### Fixed
+- The description of `invalid_sections` on the data source `uapi_diagnostics` said that a
+  write rejects each section in the list. Some errors come only from the validation sweep,
+  such as a `uapi_network_wireguard_peer` that keeps its interface down, and a write of such
+  a section succeeds. The description now says so.
+
 ## [4.1.1] - 2026-12-10
 
 Tracks uapi 4.1.1. Its spec changes only descriptions, so this release works with uapi
