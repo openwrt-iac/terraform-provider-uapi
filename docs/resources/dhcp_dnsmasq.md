@@ -32,7 +32,7 @@ resource "uapi_dhcp_dnsmasq" "example" {
 - `dnsforwardmax` (Number) DNS queries that can wait for an upstream server at the same time. Unset, dnsmasq takes 150. With 0, dnsmasq refuses every query that it forwards. Needs uapi 4.2.0 or later.
 - `domain` (String) uci option domain.
 - `domainneeded` (Boolean) uci option domainneeded.
-- `ednspacket_max` (Number) Largest EDNS UDP packet in bytes that dnsmasq takes and announces. Unset, dnsmasq takes 1232, and it takes a value below 512 as 512. dnsmasq keeps only the low 16 bits of a stored value above 65535. Needs uapi 4.2.0 or later. The stock configuration of OpenWrt sets 1232. The first apply removes a value that the configuration does not set, and warns about it.
+- `ednspacket_max` (Number) Largest EDNS UDP packet in bytes that dnsmasq takes and announces. Unset, dnsmasq takes 1232, and it takes a value below 512 as 512. dnsmasq keeps only the low 16 bits of a stored value above 65535. Needs uapi 4.2.0 or later. The stock configuration of OpenWrt sets 1232, which is also the value of dnsmasq when the option is unset. If the configuration does not set it, the apply that creates the resource removes it and warns about it. After an upgrade from provider 4.1, the plan shows that removal.
 - `expandhosts` (Boolean) uci option expandhosts.
 - `filter_a` (Boolean) Whether dnsmasq removes the IPv4 addresses (A) from the answers. A client without IPv6 then reaches no name. Unset means false. Needs uapi 4.2.0 or later.
 - `filter_aaaa` (Boolean) Whether dnsmasq removes the IPv6 addresses (AAAA) from the answers. With `filter_a` too, no answer holds an address. Unset means false. Needs uapi 4.2.0 or later.

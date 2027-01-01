@@ -8,13 +8,14 @@ description: |-
 # Firewall rules, NAT, redirects, and forwardings
 
 The firewall resources do not all spell their selectors the same way, which is the
-single most common authoring mistake. Only `uapi_firewall_rule` takes lists:
+single most common authoring mistake. Only `uapi_firewall_rule` takes lists for its
+addresses and ports:
 
 | Resource | Selectors | Address / port types |
 |---|---|---|
 | `uapi_firewall_rule` | nested `match = { ... }` | **lists** |
-| `uapi_firewall_redirect` | nested `match = { ... }` | **scalars** (only `proto` is a list) |
-| `uapi_firewall_nat` | nested `match = { ... }` | **scalars** (only `proto` is a list) |
+| `uapi_firewall_redirect` | nested `match = { ... }` | **scalars** (only `proto` and `weekdays` are lists) |
+| `uapi_firewall_nat` | nested `match = { ... }` | **scalars** (only `proto` and `weekdays` are lists) |
 | `uapi_firewall_forwarding` | flat, no `match` | scalars |
 
 The shapes are not an inconsistency in the provider: firewall4 parses each
