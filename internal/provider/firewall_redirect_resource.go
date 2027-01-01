@@ -27,6 +27,10 @@ type firewallRedirectModel struct {
 	Managed        types.Bool             `tfsdk:"managed"`
 	ETag           types.String           `tfsdk:"etag"`
 	Enabled        types.Bool             `tfsdk:"enabled"`
+	Limit          types.String           `tfsdk:"limit"`
+	LimitBurst     types.Int64            `tfsdk:"limit_burst"`
+	Log            types.String           `tfsdk:"log"`
+	LogLimit       types.String           `tfsdk:"log_limit"`
 	Name           types.String           `tfsdk:"name"`
 	Reflection     types.Bool             `tfsdk:"reflection"`
 	ReflectionSrc  types.String           `tfsdk:"reflection_src"`
@@ -36,17 +40,23 @@ type firewallRedirectModel struct {
 }
 
 type firewallRedirectMatch struct {
-	SrcZone  types.String `tfsdk:"src_zone"`
-	DestZone types.String `tfsdk:"dest_zone"`
-	SrcIP    types.String `tfsdk:"src_ip"`
-	SrcPort  types.String `tfsdk:"src_port"`
-	SrcDport types.String `tfsdk:"src_dport"`
-	SrcDip   types.String `tfsdk:"src_dip"`
-	DestIP   types.String `tfsdk:"dest_ip"`
-	DestPort types.String `tfsdk:"dest_port"`
-	Proto    types.List   `tfsdk:"proto"`
-	Family   types.String `tfsdk:"family"`
-	Mark     types.String `tfsdk:"mark"`
+	SrcZone   types.String `tfsdk:"src_zone"`
+	DestZone  types.String `tfsdk:"dest_zone"`
+	SrcIP     types.String `tfsdk:"src_ip"`
+	SrcPort   types.String `tfsdk:"src_port"`
+	SrcDport  types.String `tfsdk:"src_dport"`
+	SrcDip    types.String `tfsdk:"src_dip"`
+	DestIP    types.String `tfsdk:"dest_ip"`
+	DestPort  types.String `tfsdk:"dest_port"`
+	Proto     types.List   `tfsdk:"proto"`
+	Family    types.String `tfsdk:"family"`
+	Mark      types.String `tfsdk:"mark"`
+	StartDate types.String `tfsdk:"start_date"`
+	StopDate  types.String `tfsdk:"stop_date"`
+	StartTime types.String `tfsdk:"start_time"`
+	StopTime  types.String `tfsdk:"stop_time"`
+	Weekdays  types.List   `tfsdk:"weekdays"`
+	UtcTime   types.Bool   `tfsdk:"utc_time"`
 }
 
 func (r *firewallRedirectResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -66,6 +76,10 @@ func (r *firewallRedirectResource) Schema(_ context.Context, _ resource.SchemaRe
 			"managed":         managedAttribute(),
 			"etag":            etagAttribute(),
 			"enabled":         optionalComputedBoolNonNullState("Whether the redirect is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section. The next apply then removes that value, and the attribute reads its default, unless the configuration sets it."),
+			"limit":           optionalString("How many packets this redirect matches at most: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. A leading `!` matches only the packets above the rate. The packets that it does not match go on to the next rules. Needs uapi 4.2.0 or later."),
+			"limit_burst":     optionalInt64("How many packets above `limit` match in a burst. Unset or 0, nft applies 5. It has no effect without `limit`. A read gives the number as firewall4 parses it, so `0x10` reads 16. A stored value that is no integer reads null. Needs uapi 4.2.0 or later."),
+			"log":             optionalString("Whether to log the packets that this redirect matches, or the prefix of the log. `1`, `on`, `true` or `yes` log with the name of the redirect as the prefix, and LuCI writes `1`. `0`, `off`, `false` or `no` do not log. Any other value is the prefix itself, of at most 127 bytes, without a `$` that is not before a digit. uapi refuses another prefix, because nft refuses the whole ruleset with it. A stored list reads null, and firewall4 then skips the section. Needs uapi 4.2.0 or later."),
+			"log_limit":       optionalString("The most log messages of this redirect: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. Unset, firewall4 applies the `log_limit` of the zone. It has no effect without `log`. Needs uapi 4.2.0 or later."),
 			"name":            optionalComputedString("Optional section name."),
 			"reflection":      optionalComputedBool("Whether firewall4 adds NAT reflection rules, so that internal hosts reach the redirect through the external address. Unset, firewall4 adds them. A stored value that firewall4 cannot parse, such as `YES`, reads null too, and firewall4 then skips the section."),
 			"reflection_src":  optionalComputedString("uci option reflection_src."),
@@ -75,17 +89,23 @@ func (r *firewallRedirectResource) Schema(_ context.Context, _ resource.SchemaRe
 				Required:    true,
 				Description: "Match conditions.",
 				Attributes: map[string]schema.Attribute{
-					"src_zone":  schema.StringAttribute{Required: true, Description: "Source firewall zone name."},
-					"dest_zone": optionalComputedString("Destination firewall zone name."),
-					"src_ip":    optionalComputedString("Source IP addresses or CIDRs."),
-					"src_port":  optionalComputedString("Source ports."),
-					"src_dport": optionalComputedString("With target DNAT, the incoming (destination) port or range to redirect. With target SNAT, the source port to rewrite to."),
-					"src_dip":   optionalComputedString("With target DNAT, the external destination address to match, which also selects the address used for NAT reflection. With target SNAT, the address to rewrite the source to, and required."),
-					"dest_ip":   optionalComputedString("Internal destination address to rewrite to."),
-					"dest_port": optionalComputedString("Internal destination port or range to rewrite to."),
-					"proto":     optionalComputedStringList("Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those."),
-					"family":    optionalComputedString("Address family: any, ipv4, or ipv6."),
-					"mark":      optionalComputedString("Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it."),
+					"src_zone":   schema.StringAttribute{Required: true, Description: "Source firewall zone name."},
+					"dest_zone":  optionalComputedString("Destination firewall zone name."),
+					"src_ip":     optionalComputedString("Source IP addresses or CIDRs."),
+					"src_port":   optionalComputedString("Source ports."),
+					"src_dport":  optionalComputedString("With target DNAT, the incoming (destination) port or range to redirect. With target SNAT, the source port to rewrite to."),
+					"src_dip":    optionalComputedString("With target DNAT, the external destination address to match, which also selects the address used for NAT reflection. With target SNAT, the address to rewrite the source to, and required."),
+					"dest_ip":    optionalComputedString("Internal destination address to rewrite to."),
+					"dest_port":  optionalComputedString("Internal destination port or range to rewrite to."),
+					"proto":      optionalComputedStringList("Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those."),
+					"family":     optionalComputedString("Address family: any, ipv4, or ipv6."),
+					"mark":       optionalComputedString("Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it."),
+					"start_date": optionalString("Match from this moment on: a date as YYYY-MM-DD, from 1970 to 2038, or a date and a time as YYYY-MM-DDThh:mm:ss. The parts at the end are optional, and a missing one counts as the first month or day, or as 0. Needs uapi 4.2.0 or later."),
+					"stop_date":  optionalString("Match up to this moment, in the form of `start_date`. It must not be before `start_date`. Needs uapi 4.2.0 or later."),
+					"start_time": optionalString("Match each day from this time on, as hh:mm:ss, where the minutes and the seconds are optional. Needs uapi 4.2.0 or later."),
+					"stop_time":  optionalString("Match each day up to this time, in the form of `start_time`. When it is before `start_time`, the match runs over midnight. Needs uapi 4.2.0 or later."),
+					"weekdays":   optionalComputedStringList("Days on which to match: `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat` or `Sun`. Unset matches every day. A stored negated value, such as `! Sat Sun`, reads as the days that it leaves. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the days on the router. Set it to `[]` to match every day."),
+					"utc_time":   optionalComputedBoolNonNullState("Whether firewall4 reads the dates and times above as UTC, and not as the local time of the router. The weekdays stay in local time. Unset means false. firewall4 before 2026-12-29 ignores it. Needs uapi 4.2.0 or later."),
 				},
 			},
 		},
@@ -98,6 +118,10 @@ func (r *firewallRedirectResource) body(ctx context.Context, m firewallRedirectM
 		putStr(out, "id", m.ID)
 	}
 	putBool(out, "enabled", m.Enabled)
+	putStr(out, "limit", m.Limit)
+	putInt64(out, "limit_burst", m.LimitBurst)
+	putStr(out, "log", m.Log)
+	putStr(out, "log_limit", m.LogLimit)
 	putStr(out, "name", m.Name)
 	putBool(out, "reflection", m.Reflection)
 	putStr(out, "reflection_src", m.ReflectionSrc)
@@ -116,6 +140,12 @@ func (r *firewallRedirectResource) body(ctx context.Context, m firewallRedirectM
 		putList(ctx, match, "proto", m.Match.Proto, diags.d)
 		putStr(match, "family", m.Match.Family)
 		putStr(match, "mark", m.Match.Mark)
+		putStr(match, "start_date", m.Match.StartDate)
+		putStr(match, "stop_date", m.Match.StopDate)
+		putStr(match, "start_time", m.Match.StartTime)
+		putStr(match, "stop_time", m.Match.StopTime)
+		putList(ctx, match, "weekdays", m.Match.Weekdays, diags.d)
+		putBool(match, "utc_time", m.Match.UtcTime)
 	}
 	out["match"] = match
 	return out
@@ -125,6 +155,10 @@ func (r *firewallRedirectResource) read(ctx context.Context, obj map[string]any,
 	m.ID = strVal(obj, "id")
 	m.Managed = boolVal(obj, "managed")
 	m.Enabled = boolVal(obj, "enabled")
+	m.Limit = strVal(obj, "limit")
+	m.LimitBurst = int64Val(obj, "limit_burst")
+	m.Log = strVal(obj, "log")
+	m.LogLimit = strVal(obj, "log_limit")
 	m.Name = strVal(obj, "name")
 	m.Reflection = boolVal(obj, "reflection")
 	m.ReflectionSrc = strVal(obj, "reflection_src")
@@ -149,6 +183,12 @@ func (r *firewallRedirectResource) read(ctx context.Context, obj map[string]any,
 	nm.Proto = diags.list(listValKeepEmpty(ctx, nested, "proto", nm.Proto))
 	nm.Family = strVal(nested, "family")
 	nm.Mark = strVal(nested, "mark")
+	nm.StartDate = strVal(nested, "start_date")
+	nm.StopDate = strVal(nested, "stop_date")
+	nm.StartTime = strVal(nested, "start_time")
+	nm.StopTime = strVal(nested, "stop_time")
+	nm.Weekdays = diags.list(listValKeepEmpty(ctx, nested, "weekdays", nm.Weekdays))
+	nm.UtcTime = boolVal(nested, "utc_time")
 	m.Match = nm
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -183,6 +184,48 @@ func mergeDelta(planned, prior map[string]any) map[string]any {
 		}
 	}
 	return out
+}
+
+// clearOmitted adds a null to a merge PATCH body for each clear-on-omit key that
+// the body leaves out and that prior holds a value for, and gives these keys.
+// prior is the current object of the router, or the request body of the prior
+// state.
+func clearOmitted(body, prior map[string]any, keys []string) []string {
+	var cleared []string
+	for _, k := range keys {
+		if _, set := body[k]; set {
+			continue
+		}
+		if v, ok := prior[k]; ok && v != nil {
+			body[k] = nil
+			cleared = append(cleared, k)
+		}
+	}
+	return cleared
+}
+
+// warnClearedOnCreate names each value that the create of a singleton removed.
+// The create plan does not show such a removal, for example of the
+// ednspacket_max of a stock dnsmasq.
+func warnClearedOnCreate(cleared []string, cur map[string]any, label string, diags *diag.Diagnostics) {
+	if len(cleared) == 0 {
+		return
+	}
+	held := make([]string, len(cleared))
+	for i, k := range cleared {
+		held[i] = k + " = " + uciText(cur[k])
+	}
+	diags.AddWarning("The apply removed options of the "+label,
+		fmt.Sprintf("The router held %s. The configuration does not set these options, and uapi removes such an option when a write leaves it out. To keep one, set it in the configuration.", strings.Join(held, ", ")))
+}
+
+// uciText formats a JSON value as uci stores it. A JSON number decodes to a
+// float64, which %v prints as 1e+06 from one million up.
+func uciText(v any) string {
+	if f, ok := v.(float64); ok {
+		return strconv.FormatFloat(f, 'f', -1, 64)
+	}
+	return fmt.Sprint(v)
 }
 
 func putList(ctx context.Context, m map[string]any, key string, v types.List, diags *diag.Diagnostics) {

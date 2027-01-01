@@ -29,6 +29,9 @@ data "uapi_firewall_nat" "example" {
 
 - `enabled` (Boolean) Whether the NAT rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section.
 - `etag` (String) Opaque ETag of the resource's current state.
+- `limit` (String) How many packets this NAT rule matches at most: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. A leading `!` matches only the packets above the rate. The packets that it does not match go on to the next rules. Needs uapi 4.2.0 or later.
+- `limit_burst` (Number) How many packets above `limit` match in a burst. Unset or 0, nft applies 5. It has no effect without `limit`. A read gives the number as firewall4 parses it, so `0x10` reads 16. A stored value that is no integer reads null. Needs uapi 4.2.0 or later.
+- `log` (String) Whether to log the packets that this NAT rule matches, or the prefix of the log. `1`, `on`, `true` or `yes` log with the name of the NAT rule as the prefix, and LuCI writes `1`. `0`, `off`, `false` or `no` do not log. Any other value is the prefix itself, of at most 127 bytes, without a `$` that is not before a digit. uapi refuses another prefix, because nft refuses the whole ruleset with it. A stored list reads null, and firewall4 then skips the section. Needs uapi 4.2.0 or later.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
 - `match` (Attributes) Match conditions. (see [below for nested schema](#nestedatt--match))
 - `name` (String) Human-readable label for this NAT rule.
@@ -50,3 +53,9 @@ Read-Only:
 - `src_ip` (String) Source address to match: an address, a prefix in either family, or a uci network name. A `!` prefix negates it.
 - `src_port` (String) Source port or range to match. A `!` prefix negates it.
 - `src_zone` (String) Outbound (postrouting) zone this rule applies to. Unset matches all egress traffic.
+- `start_date` (String) Match from this moment on: a date as YYYY-MM-DD, from 1970 to 2038, or a date and a time as YYYY-MM-DDThh:mm:ss. The parts at the end are optional, and a missing one counts as the first month or day, or as 0. Needs uapi 4.2.0 or later.
+- `start_time` (String) Match each day from this time on, as hh:mm:ss, where the minutes and the seconds are optional. Needs uapi 4.2.0 or later.
+- `stop_date` (String) Match up to this moment, in the form of `start_date`. It must not be before `start_date`. Needs uapi 4.2.0 or later.
+- `stop_time` (String) Match each day up to this time, in the form of `start_time`. When it is before `start_time`, the match runs over midnight. Needs uapi 4.2.0 or later.
+- `utc_time` (Boolean) Whether firewall4 reads the dates and times above as UTC, and not as the local time of the router. The weekdays stay in local time. Unset means false. firewall4 before 2026-12-29 ignores it. Needs uapi 4.2.0 or later.
+- `weekdays` (List of String) Days on which to match: `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat` or `Sun`. Unset matches every day. A stored negated value, such as `! Sat Sun`, reads as the days that it leaves. Needs uapi 4.2.0 or later.

@@ -31,6 +31,9 @@ type specProp struct {
 	XClearOnOmit bool   `json:"x-uapi-clear-on-omit"`
 	Enum         []any  `json:"enum"`
 	Default      any    `json:"default"`
+	// Properties is read only for the nested match block, whose fields come
+	// from the descriptor; checkNestedClear compares their kinds to the flags.
+	Properties map[string]specProp `json:"properties"`
 }
 
 // specCond is one `allOf` entry of a request schema: `if` names a discriminator
@@ -350,19 +353,28 @@ func buildResource(d descriptor, props, writable map[string]specProp, required [
 		if f.Deprecated {
 			fail("field %q on %s is deprecated, but the DeprecationMessage emission was removed in 3.0.0; restore the deprecatedOptionalComputed* helpers and the resAttr branch", n, d.Type)
 		}
-		// optclear clears by omission only because collections use PUT (full
-		// replace) so an absent field is dropped. A singleton's PATCH merge keeps
-		// absent fields, so a plain-Optional optclear field there would never clear
-		// and would plan a perpetual diff. No singleton is flagged today; fail loudly
-		// rather than silently mis-generate if one ever is (it would need a
-		// clearable-null body instead).
-		if f.Kind == "optclear" && d.Kind == "singleton" {
-			fail("clear-on-omit field %q on singleton %q: PATCH merge cannot clear by omission", n, d.Type)
-		}
 		r.Fields = append(r.Fields, f)
 	}
 	r.Nested = d.Nested
+	if r.Nested != nil {
+		checkNestedClear(d.Type, r.Nested, writable[r.Nested.Name].Properties)
+	}
 	return r
+}
+
+// checkNestedClear fails when a field of the nested block and the spec disagree
+// on clear-on-omit. The descriptor sets those kinds by hand, so a flag that uapi
+// adds or removes would otherwise leave a sticky field, or one that plans null.
+func checkNestedClear(typ string, n *nested, props map[string]specProp) {
+	for _, f := range n.Fields {
+		p, ok := props[f.Name]
+		if !ok {
+			fail("field %s.%s on %s: the request schema of the spec does not list it inline, so its x-uapi-clear-on-omit flag cannot be checked", n.Name, f.Name, typ)
+		}
+		if p.XClearOnOmit != (f.Kind == "optclear") {
+			fail("field %s.%s on %s: the spec sets x-uapi-clear-on-omit to %v, and the descriptor kind is %q; make them agree", n.Name, f.Name, typ, p.XClearOnOmit, f.Kind)
+		}
+	}
 }
 
 func typeOf(p specProp) string {

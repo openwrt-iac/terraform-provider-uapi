@@ -65,8 +65,10 @@ func resAttr(f field) string {
 			return fmt.Sprintf("%q: optionalStringList(%q),", f.Name, f.Desc)
 		case "types.Int64":
 			return fmt.Sprintf("%q: optionalInt64(%q),", f.Name, f.Desc)
+		case "types.Bool":
+			return fmt.Sprintf("%q: optionalBool(%q),", f.Name, f.Desc)
 		}
-		fail("optclear field %q has type %q; only types.String, types.List and types.Int64 are supported (add a helper)", f.Name, f.GoType)
+		fail("optclear field %q has type %q; only types.String, types.List, types.Int64 and types.Bool are supported (add a helper)", f.Name, f.GoType)
 		return ""
 	case "writeonly":
 		switch f.GoType {
@@ -467,7 +469,31 @@ func crudSingleton(r resModel) string {
 	c := r.Camel
 	path := c + "Path"
 	createArg, updateArg := bodyCreateArgs(r)
-	return fmt.Sprintf(`
+	// A merge PATCH keeps an absent key, so a clear-on-omit field clears only
+	// through an explicit null. The null goes only where the router holds a
+	// value: an older uapi refuses a field that it does not know, even as null.
+	var clearKeys []string
+	for _, f := range r.Fields {
+		if f.Kind == "optclear" {
+			clearKeys = append(clearKeys, fmt.Sprintf("%q", f.Name))
+		}
+	}
+	// The create sends the ETag of its read, so that a write between the two
+	// calls fails with 412 and does not get a merge over it.
+	createClear, createIfMatch, createWarn, updateClear, clearVar := "", `""`, "", "", ""
+	if len(clearKeys) > 0 {
+		clearVar = fmt.Sprintf("\nvar %sClearKeys = []string{%s}\n", c, strings.Join(clearKeys, ", "))
+		createClear = fmt.Sprintf(`
+	cur, curETag, _, err := r.client.GetObject(ctx, %[1]s)
+	if err != nil { writeErr(&resp.Diagnostics, "configuring", %[2]q, err); return }
+	cleared := clearOmitted(body, cur, %[3]sClearKeys)`, path, r.Label, c)
+		createIfMatch = "curETag"
+		createWarn = fmt.Sprintf(`
+	warnClearedOnCreate(cleared, cur, %q, &resp.Diagnostics)`, r.Label)
+		updateClear = fmt.Sprintf(`
+	clearOmitted(body, r.body(ctx, state, ds%[1]s), %[2]sClearKeys)`, updateArg, c)
+	}
+	return clearVar + fmt.Sprintf(`
 func (r *%[1]sResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan %[1]sModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -475,9 +501,9 @@ func (r *%[1]sResource) Create(ctx context.Context, req resource.CreateRequest, 
 	ds := newDiagsink(&resp.Diagnostics)
 	ctx = client.WithWarner(ctx, ds)
 	body := r.body(ctx, plan, ds%[4]s)
-	if resp.Diagnostics.HasError() { return }
-	obj, etag, err := r.client.Patch(ctx, %[2]s, body, "")
-	if err != nil { writeErr(&resp.Diagnostics, "configuring", %[3]q, err); return }
+	if resp.Diagnostics.HasError() { return }%[6]s
+	obj, etag, err := r.client.Patch(ctx, %[2]s, body, %[8]s)
+	if err != nil { writeErr(&resp.Diagnostics, "configuring", %[3]q, err); return }%[9]s
 	r.read(ctx, obj, &plan, ds)
 	plan.ETag = types.StringValue(etag)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -504,7 +530,7 @@ func (r *%[1]sResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	ds := newDiagsink(&resp.Diagnostics)
 	ctx = client.WithWarner(ctx, ds)
 	body := r.body(ctx, plan, ds%[5]s)
-	if resp.Diagnostics.HasError() { return }
+	if resp.Diagnostics.HasError() { return }%[7]s
 	obj, etag, err := r.client.Patch(ctx, %[2]s, body, state.ETag.ValueString())
 	if err != nil { writeErr(&resp.Diagnostics, "updating", %[3]q, err); return }
 	r.read(ctx, obj, &plan, ds)
@@ -518,7 +544,7 @@ func (r *%[1]sResource) Delete(_ context.Context, _ resource.DeleteRequest, _ *r
 func (r *%[1]sResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
-`, c, path, r.Label, createArg, updateArg)
+`, c, path, r.Label, createArg, updateArg, createClear, updateClear, createIfMatch, createWarn)
 }
 
 var runtimeBits = map[string]struct{ model, attr, parse string }{

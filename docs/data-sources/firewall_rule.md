@@ -29,6 +29,10 @@ data "uapi_firewall_rule" "example" {
 
 - `enabled` (Boolean) Whether the rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section.
 - `etag` (String) Opaque ETag of the resource's current state.
+- `limit` (String) How many packets this rule matches at most: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. A leading `!` matches only the packets above the rate. The packets that it does not match go on to the next rules. Needs uapi 4.2.0 or later.
+- `limit_burst` (Number) How many packets above `limit` match in a burst. Unset or 0, nft applies 5. It has no effect without `limit`. A read gives the number as firewall4 parses it, so `0x10` reads 16. A stored value that is no integer reads null. Needs uapi 4.2.0 or later.
+- `log` (String) Whether to log the packets that this rule matches, or the prefix of the log. `1`, `on`, `true` or `yes` log with the name of the rule as the prefix, and LuCI writes `1`. `0`, `off`, `false` or `no` do not log. A rule of target `REJECT` or `DROP` with such a value also keeps its packets out of the log of the zone, which firewall4 before 2026-12-29 does not do. Any other value is the prefix itself, of at most 127 bytes, without a `$` that is not before a digit. uapi refuses another prefix, because nft refuses the whole ruleset with it. A stored list reads null, and firewall4 then skips the section. Needs uapi 4.2.0 or later.
+- `log_limit` (String) The most log messages of this rule: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. Unset, firewall4 applies the `log_limit` of the zone. It has no effect without `log`. Needs uapi 4.2.0 or later.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
 - `match` (Attributes) Match conditions. (see [below for nested schema](#nestedatt--match))
 - `name` (String) Optional section name.
@@ -47,8 +51,15 @@ Read-Only:
 - `dest_zone` (String) Destination firewall zone name.
 - `dscp` (String) Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. A `!` prefix negates it.
 - `family` (String) Address family: any, ipv4, or ipv6.
+- `icmp_type` (List of String) ICMP types to match, by the names of firewall4, such as `echo-request`, or by number, as type or type/code, such as `130/0`. A name that only ICMP or only ICMPv6 has matches in that family alone. `any` matches only the type 255. It needs `icmp` or `icmpv6` in `proto`, because firewall4 ignores it on another protocol and matches the whole protocol. The list must hold a type of each family that the rule matches, for the same reason. These families come from `family`, from the addresses or from the zones, and `icmpv6` always matches IPv6. Unset matches every type. OpenWrt sets it on its own rules, such as Allow-Ping. Needs uapi 4.2.0 or later.
 - `mark` (String) Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it.
 - `proto` (List of String) Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those.
 - `src_ip` (List of String) Source IP addresses or CIDRs.
 - `src_port` (List of String) Source ports.
 - `src_zone` (String) Source firewall zone name. An output-chain rule has none. Target NOTRACK requires a real zone name here (not the `*` wildcard).
+- `start_date` (String) Match from this moment on: a date as YYYY-MM-DD, from 1970 to 2038, or a date and a time as YYYY-MM-DDThh:mm:ss. The parts at the end are optional, and a missing one counts as the first month or day, or as 0. Needs uapi 4.2.0 or later.
+- `start_time` (String) Match each day from this time on, as hh:mm:ss, where the minutes and the seconds are optional. Needs uapi 4.2.0 or later.
+- `stop_date` (String) Match up to this moment, in the form of `start_date`. It must not be before `start_date`. Needs uapi 4.2.0 or later.
+- `stop_time` (String) Match each day up to this time, in the form of `start_time`. When it is before `start_time`, the match runs over midnight. Needs uapi 4.2.0 or later.
+- `utc_time` (Boolean) Whether firewall4 reads the dates and times above as UTC, and not as the local time of the router. The weekdays stay in local time. Unset means false. firewall4 before 2026-12-29 ignores it. Needs uapi 4.2.0 or later.
+- `weekdays` (List of String) Days on which to match: `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat` or `Sun`. Unset matches every day. A stored negated value, such as `! Sat Sun`, reads as the days that it leaves. Needs uapi 4.2.0 or later.

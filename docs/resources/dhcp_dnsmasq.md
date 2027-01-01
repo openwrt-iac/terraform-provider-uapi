@@ -22,23 +22,44 @@ resource "uapi_dhcp_dnsmasq" "example" {
 
 ### Optional
 
+- `addnhosts` (List of String) Paths of more hosts files, or of directories of them, that dnsmasq reads and answers from. The jail of dnsmasq gets each path read-only. dnsmasq.init splits a path at whitespace and expands `*`, `?` and `[` for the jail, so uapi refuses them. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them.
 - `address` (List of String) Fixed DNS answers, one per entry, each a dnsmasq `address`, such as `/example.lan/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option address`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place.
+- `allservers` (Boolean) Whether dnsmasq sends each query to all upstream servers, and answers with the first reply. Unset means false. Needs uapi 4.2.0 or later.
 - `authoritative` (Boolean) uci option authoritative.
+- `bogusnxdomain` (List of String) Addresses, each with an optional prefix length, that turn an upstream answer that holds one into a name that does not exist. dnsmasq does not start with an entry that is no address, so uapi refuses it. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them.
 - `boguspriv` (Boolean) uci option boguspriv.
 - `cachesize` (Number) uci option cachesize.
+- `dnsforwardmax` (Number) DNS queries that can wait for an upstream server at the same time. Unset, dnsmasq takes 150. With 0, dnsmasq refuses every query that it forwards. Needs uapi 4.2.0 or later.
 - `domain` (String) uci option domain.
 - `domainneeded` (Boolean) uci option domainneeded.
+- `ednspacket_max` (Number) Largest EDNS UDP packet in bytes that dnsmasq takes and announces. Unset, dnsmasq takes 1232, and it takes a value below 512 as 512. dnsmasq keeps only the low 16 bits of a stored value above 65535. Needs uapi 4.2.0 or later. The stock configuration of OpenWrt sets 1232. The first apply removes a value that the configuration does not set, and warns about it.
 - `expandhosts` (Boolean) uci option expandhosts.
+- `filter_a` (Boolean) Whether dnsmasq removes the IPv4 addresses (A) from the answers. A client without IPv6 then reaches no name. Unset means false. Needs uapi 4.2.0 or later.
+- `filter_aaaa` (Boolean) Whether dnsmasq removes the IPv6 addresses (AAAA) from the answers. With `filter_a` too, no answer holds an address. Unset means false. Needs uapi 4.2.0 or later.
 - `filterwin2k` (Boolean) uci option filterwin2k.
+- `interface` (List of String) The only interfaces on which dnsmasq answers DNS and DHCP, besides loopback, each a network interface id or a device name, where a final `*` matches any ending. Unset, dnsmasq answers on all. A list without `lan` leaves the LAN without DNS and DHCP, and so does a list that holds only names that do not exist. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them.
 - `leasefile` (String) uci option leasefile.
+- `listen_address` (List of String) The only addresses on which dnsmasq answers DNS and DHCP, besides the interfaces of `interface`. A list without the LAN address of the router leaves the LAN without DNS and DHCP, and without `127.0.0.1` the router itself has none, unless `interface` holds an entry. dnsmasq does not start with an entry that is no address, so uapi refuses it. An IPv6 address takes no `%` zone. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them.
 - `local` (String) uci option local.
+- `localise_queries` (Boolean) Whether dnsmasq answers, for a name of a hosts file with several IPv4 addresses, only the ones in the subnet of the interface that the query came in on, if there is one. Unset means false. The stock config sets it. Needs uapi 4.2.0 or later.
+- `localservice` (Boolean) Whether dnsmasq answers only DNS clients whose address is in a subnet of the router. Unset means false. The stock config sets it. dnsmasq ignores it when `interface`, `notinterface` or `listen_address` holds an entry. Needs uapi 4.2.0 or later.
+- `logqueries` (Boolean) Whether dnsmasq writes each DNS query to syslog, with the address of the client. The log then holds the names that each client looks up, and older lines leave it sooner. Unset means false. Needs uapi 4.2.0 or later.
+- `max_cache_ttl` (Number) Seconds that dnsmasq keeps an answer in its cache at most. 0 or unset sets no limit. Needs uapi 4.2.0 or later.
+- `min_cache_ttl` (Number) Seconds that dnsmasq keeps an answer in its cache at least, for an answer with a shorter TTL. dnsmasq takes a value above 3600 as 3600, and it wins over `max_cache_ttl`. 0 or unset keeps the TTL. Needs uapi 4.2.0 or later.
+- `nohosts` (Boolean) Whether dnsmasq does not read `/etc/hosts`. It still reads the hosts files of `addnhosts` and of dnsmasq.init. Unset means false. Needs uapi 4.2.0 or later.
+- `nonegcache` (Boolean) Whether dnsmasq does not cache negative answers, such as for a name that does not exist. Unset means false. Needs uapi 4.2.0 or later.
 - `nonwildcard` (Boolean) uci option nonwildcard.
 - `noresolv` (Boolean) uci option noresolv.
+- `notinterface` (List of String) Interfaces on which dnsmasq answers neither DNS nor DHCP, each a network interface id or a device name, where a final `*` matches any ending. It wins over `interface`. An entry `lan` leaves the LAN without DNS and DHCP, and `loopback` leaves the router itself without dnsmasq. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them.
 - `port` (Number) uci option port.
+- `queryport` (Number) Source port of every query to an upstream server. Unset, dnsmasq takes a random port for each, which protects against forged answers. 0 takes one port that the system chooses, without that protection. It must differ from the DNS port of dnsmasq, 53 when the uci option `port` is unset, because dnsmasq otherwise forwards no query. Needs uapi 4.2.0 or later.
 - `readethers` (Boolean) uci option readethers.
+- `rebind_domain` (List of String) Domains whose upstream answers can hold a private address, each a dnsmasq `rebind-domain-ok`: a name such as `example.lan`, or several as `/a.lan/b.lan/`. A name covers its subdomains. dnsmasq.init reads it only while `rebind_protection` is true. uapi refuses a name of more than 253 characters, with a label of more than 63 characters or with a character outside ASCII, because dnsmasq crashes on the next query with it. Write such a name in its `xn--` form. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them.
+- `rebind_localhost` (Boolean) Whether an upstream answer in 127.0.0.0/8 or ::1 passes the rebind protection, as a DNS blocklist service (RBL) needs. Unset means false. The stock config sets it. dnsmasq.init reads it only while `rebind_protection` is true. Needs uapi 4.2.0 or later.
 - `rebind_protection` (Boolean) uci option rebind_protection.
 - `resolvfile` (String) uci option resolvfile.
 - `server` (List of String) Upstream DNS servers, one per entry, each a dnsmasq `server`, such as `10.128.2.1` or `/example.com/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option server`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place.
+- `strictorder` (Boolean) Whether dnsmasq asks the upstream servers in the order in which the resolv file lists them, and not first the ones that answered last. Unset means false. Needs uapi 4.2.0 or later.
 
 ### Read-Only
 

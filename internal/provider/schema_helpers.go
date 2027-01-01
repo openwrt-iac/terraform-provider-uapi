@@ -120,6 +120,14 @@ func optionalInt64(desc string) schema.Int64Attribute {
 	}
 }
 
+// optionalBool is the boolean form of optionalString: clear-on-omit.
+func optionalBool(desc string) schema.BoolAttribute {
+	return schema.BoolAttribute{
+		Optional:    true,
+		Description: desc,
+	}
+}
+
 func optionalComputedBool(desc string) schema.BoolAttribute {
 	return schema.BoolAttribute{
 		Optional:      true,

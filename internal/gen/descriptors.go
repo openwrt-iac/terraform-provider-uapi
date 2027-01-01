@@ -57,6 +57,48 @@ const (
 	fwDefaultsBoolWrite = "uapi refuses every write of the defaults until one sets the attribute, so set it in the configuration."
 )
 
+// Shared by the options that uapi 4.2.0 adds.
+const (
+	needs420        = " Needs uapi 4.2.0 or later."
+	fwRateDesc      = "a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section."
+	fwLogPrefix     = " Any other value is the prefix itself, of at most 127 bytes, without a `$` that is not before a digit. uapi refuses another prefix, because nft refuses the whole ruleset with it. A stored list reads null, and firewall4 then skips the section."
+	listKeepWrite   = "Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."
+	odhcpdBoolDesc  = " A stored value other than `1`, `true`, `0` or `false` reads as the default, as odhcpd takes it."
+	dnsmasqListDesc = " dnsmasq.init passes only the entries of a list, so a stored option reads null."
+	wifiFullHostapd = " It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells."
+)
+
+// fwRateDescs gives the rate and log options that uapi 4.2.0 adds to a rule, a
+// redirect and a NAT rule. A NAT rule has no log_limit, and only a rule of
+// target REJECT or DROP can keep its packets out of the log of the zone.
+func fwRateDescs(label string, logLimit, zoneLog bool) map[string]string {
+	logDesc := "Whether to log the packets that this " + label + " matches, or the prefix of the log. `1`, `on`, `true` or `yes` log with the name of the " + label + " as the prefix, and LuCI writes `1`. `0`, `off`, `false` or `no` do not log."
+	if zoneLog {
+		logDesc += " A rule of target `REJECT` or `DROP` with such a value also keeps its packets out of the log of the zone, which firewall4 before 2026-12-29 does not do."
+	}
+	m := map[string]string{
+		"limit":       "How many packets this " + label + " matches at most: " + fwRateDesc + " A leading `!` matches only the packets above the rate. The packets that it does not match go on to the next rules." + needs420,
+		"limit_burst": "How many packets above `limit` match in a burst. Unset or 0, nft applies 5. It has no effect without `limit`. A read gives the number as firewall4 parses it, so `0x10` reads 16. A stored value that is no integer reads null." + needs420,
+		"log":         logDesc + fwLogPrefix + needs420,
+	}
+	if logLimit {
+		m["log_limit"] = "The most log messages of this " + label + ": " + fwRateDesc + " Unset, firewall4 applies the `log_limit` of the zone. It has no effect without `log`." + needs420
+	}
+	return m
+}
+
+// withDescs returns base with the entries of extra added.
+func withDescs(base, extra map[string]string) map[string]string {
+	out := make(map[string]string, len(base)+len(extra))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range extra {
+		out[k] = v
+	}
+	return out
+}
+
 // Shared by the zone policies, which carry x-uapi-clear-on-omit.
 const (
 	zonePolicyDesc  = " Unset, firewall4 applies the policy of `uapi_firewall_defaults`, and the attribute reads null."
@@ -152,7 +194,11 @@ func matchFields(redirect bool) *nested {
 	)
 	if !redirect {
 		f = append(f, field{Name: "dscp", GoName: "Dscp", GoType: "types.String", Kind: "optcomp", Desc: "Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. A `!` prefix negates it."})
+		f = append(f, field{Name: "icmp_type", GoName: "IcmpType", GoType: "types.List", Kind: "optcomp",
+			Desc:      "ICMP types to match, by the names of firewall4, such as `echo-request`, or by number, as type or type/code, such as `130/0`. A name that only ICMP or only ICMPv6 has matches in that family alone. `any` matches only the type 255. It needs `icmp` or `icmpv6` in `proto`, because firewall4 ignores it on another protocol and matches the whole protocol. The list must hold a type of each family that the rule matches, for the same reason. These families come from `family`, from the addresses or from the zones, and `icmpv6` always matches IPv6. Unset matches every type. OpenWrt sets it on its own rules, such as Allow-Ping." + needs420,
+			WriteDesc: "Removing the field from the configuration keeps the types on the router. Set it to `[]` to match every type."})
 	}
+	f = append(f, scheduleFields()...)
 	gt := "firewallRuleMatch"
 	if redirect {
 		gt = "firewallRedirectMatch"
@@ -164,7 +210,7 @@ func matchFields(redirect bool) *nested {
 // of a `config nat` section as scalars, so these are strings where the rule and
 // redirect equivalents are lists.
 func natMatchFields() *nested {
-	return &nested{Name: "match", GoType: "firewallNatMatch", Fields: []field{
+	return &nested{Name: "match", GoType: "firewallNatMatch", Fields: append([]field{
 		{Name: "src_zone", GoName: "SrcZone", GoType: "types.String", Kind: "optcomp", Desc: "Outbound (postrouting) zone this rule applies to. Unset matches all egress traffic."},
 		{Name: "device", GoName: "Device", GoType: "types.String", Kind: "optcomp", Desc: "Outbound interface name to match."},
 		{Name: "src_ip", GoName: "SrcIP", GoType: "types.String", Kind: "optcomp", Desc: "Source address to match: an address, a prefix in either family, or a uci network name. A `!` prefix negates it."},
@@ -174,36 +220,63 @@ func natMatchFields() *nested {
 		{Name: "proto", GoName: "Proto", GoType: "types.List", Kind: "optcomp", Desc: protoDesc + " Defaults to all when unset."},
 		{Name: "mark", GoName: "Mark", GoType: "types.String", Kind: "optcomp", Desc: markDesc},
 		{Name: "family", GoName: "Family", GoType: "types.String", Kind: "optcomp", Desc: "Address family: any, ipv4, or ipv6. Unset means IPv4 only, firewall4's backwards-compatible default for NAT; set `any` for dual-stack."},
-	}}
+	}, scheduleFields()...)}
+}
+
+// scheduleFields are the time conditions that uapi 4.2.0 adds to the three
+// match shapes. utc_time reads null for a stored value that is no boolean, as
+// the firewall bools of the section do.
+func scheduleFields() []field {
+	return []field{
+		{Name: "start_date", GoName: "StartDate", GoType: "types.String", Kind: "optclear", Desc: "Match from this moment on: a date as YYYY-MM-DD, from 1970 to 2038, or a date and a time as YYYY-MM-DDThh:mm:ss. The parts at the end are optional, and a missing one counts as the first month or day, or as 0." + needs420},
+		{Name: "stop_date", GoName: "StopDate", GoType: "types.String", Kind: "optclear", Desc: "Match up to this moment, in the form of `start_date`. It must not be before `start_date`." + needs420},
+		{Name: "start_time", GoName: "StartTime", GoType: "types.String", Kind: "optclear", Desc: "Match each day from this time on, as hh:mm:ss, where the minutes and the seconds are optional." + needs420},
+		{Name: "stop_time", GoName: "StopTime", GoType: "types.String", Kind: "optclear", Desc: "Match each day up to this time, in the form of `start_time`. When it is before `start_time`, the match runs over midnight." + needs420},
+		{Name: "weekdays", GoName: "Weekdays", GoType: "types.List", Kind: "optcomp", Desc: "Days on which to match: `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat` or `Sun`. Unset matches every day. A stored negated value, such as `! Sat Sun`, reads as the days that it leaves." + needs420,
+			WriteDesc: "Removing the field from the configuration keeps the days on the router. Set it to `[]` to match every day."},
+		{Name: "utc_time", GoName: "UtcTime", GoType: "types.Bool", Kind: "optcomp", NullRefused: true, Desc: "Whether firewall4 reads the dates and times above as UTC, and not as the local time of the router. The weekdays stay in local time. Unset means false. firewall4 before 2026-12-29 ignores it." + needs420},
+	}
 }
 
 var descriptors = []descriptor{
 	// firewall
 	{Type: "firewall_zone", Schema: "FirewallZones", Collection: "firewall/zones", Kind: "collection", Label: "firewall zone", GenDataSource: true, Descs: map[string]string{
-		"name":          "Zone name, referenced by rules and forwardings: a letter or an underscore, then letters, digits, dashes and underscores. firewall4 skips a zone whose name starts with a digit or a dash, so uapi refuses it.",
-		"input":         "Policy for traffic from this zone to the router: `ACCEPT`, `REJECT` or `DROP`." + zonePolicyDesc,
-		"output_policy": "Policy for traffic from the router to this zone: `ACCEPT`, `REJECT` or `DROP`." + zonePolicyDesc,
-		"forward":       "Policy for traffic that the router forwards from this zone when no forwarding or rule matches: `ACCEPT`, `REJECT` or `DROP`." + zonePolicyDesc,
-		"masq":          "Whether firewall4 masquerades IPv4 traffic that leaves through this zone. Unset means false." + fwSkipBoolDesc,
-		"mtu_fix":       "Whether firewall4 clamps the TCP MSS of traffic that leaves through this zone to the path MTU. Unset means false." + fwSkipBoolDesc,
+		"name":               "Zone name, referenced by rules and forwardings: a letter or an underscore, then letters, digits, dashes and underscores. firewall4 skips a zone whose name starts with a digit or a dash, so uapi refuses it.",
+		"input":              "Policy for traffic from this zone to the router: `ACCEPT`, `REJECT` or `DROP`." + zonePolicyDesc,
+		"output_policy":      "Policy for traffic from the router to this zone: `ACCEPT`, `REJECT` or `DROP`." + zonePolicyDesc,
+		"forward":            "Policy for traffic that the router forwards from this zone when no forwarding or rule matches: `ACCEPT`, `REJECT` or `DROP`." + zonePolicyDesc,
+		"masq":               "Whether firewall4 masquerades IPv4 traffic that leaves through this zone. Unset means false." + fwSkipBoolDesc,
+		"mtu_fix":            "Whether firewall4 clamps the TCP MSS of traffic that leaves through this zone to the path MTU. Unset means false." + fwSkipBoolDesc,
+		"masq6":              "Whether firewall4 masquerades IPv6 traffic that leaves through this zone. Unset means false." + fwSkipBoolDesc + needs420,
+		"masq_allow_invalid": "Whether firewall4 leaves out the rule that drops forwarded traffic in the conntrack state invalid, which it adds to a zone that masquerades. Asymmetric routes can need it. Unset means false." + fwSkipBoolDesc + needs420,
+		"masq_src":           "Masquerade only traffic from these sources: addresses, prefixes, address ranges or names of network interfaces, each negated with a leading `!`. An entry limits only the masquerading of its own address family, so with IPv6 prefixes alone `masq` still masquerades all IPv4 traffic. A network without an address of a family, such as one that is down, matches nothing, so firewall4 masquerades nothing of that family when no other entry has one. firewall4 before 2026-12-29 masquerades all of it. firewall4 skips the whole zone for an entry that it cannot resolve, so uapi refuses such an entry, and the name of an interface that is disabled or that neither the network config nor netifd has." + needs420,
+		"masq_dest":          "Masquerade only traffic to these destinations, in the forms and with the rules of `masq_src`." + needs420,
+		"log":                "What to log, as a sum of bits: 1 for the packets that the zone rejects or drops, except those of a rule with `log` 0, and 2 for the packets that `mtu_fix` changes. LuCI calls them the filter and the mangle table. 0 logs nothing. Unset means 0. A stored list or a value that is no number reads null, and firewall4 then skips the zone." + needs420,
+		"log_limit":          "The most log messages of the zone: " + fwRateDesc + " It also limits the log of a rule or a redirect of the zone that has no `log_limit`." + needs420,
 	}, WriteDescs: map[string]string{
-		"input":         zonePolicyWrite,
-		"output_policy": zonePolicyWrite,
-		"forward":       zonePolicyWrite,
-		"masq":          fwSkipBoolWrite,
-		"mtu_fix":       fwSkipBoolWrite,
+		"input":              zonePolicyWrite,
+		"output_policy":      zonePolicyWrite,
+		"forward":            zonePolicyWrite,
+		"masq":               fwSkipBoolWrite,
+		"mtu_fix":            fwSkipBoolWrite,
+		"masq6":              fwSkipBoolWrite,
+		"masq_allow_invalid": fwSkipBoolWrite,
+		"log":                fwSkipBoolWrite,
+		"masq_src":           listKeepWrite,
+		"masq_dest":          listKeepWrite,
 	}},
-	{Type: "firewall_rule", Schema: "FirewallRules", Collection: "firewall/rules", Kind: "collection", Label: "firewall rule", GenDataSource: true, Nested: matchFields(false), Descs: map[string]string{
+	{Type: "firewall_rule", Schema: "FirewallRules", Collection: "firewall/rules", Kind: "collection", Label: "firewall rule", GenDataSource: true, Nested: matchFields(false), Descs: withDescs(fwRateDescs("rule", true, true), map[string]string{
 		"enabled": "Whether the rule is active. Unset means true." + fwSkipBoolDesc,
 		"target":  "What to do with matched traffic: `ACCEPT`, `REJECT`, `DROP`, `NOTRACK`, `MARK` or `DSCP`. A read also gives `HELPER`, which LuCI writes for a conntrack helper rule. uapi does not model the helper and refuses `HELPER` in a create and in a PUT, because a PUT removes the `set_helper` option and firewall4 skips a HELPER rule without it.",
-	}, WriteDescs: map[string]string{
+	}), WriteDescs: map[string]string{
 		"target":  "The provider updates a rule with a PUT, so it can read such a rule but not update it.",
 		"enabled": fwSkipBoolWrite,
+		"limit":   "Removing the field from the configuration removes the rate from the router. OpenWrt sets one on its rules Allow-ICMPv6-Input and Allow-ICMPv6-Forward, so a configuration that manages one of them must set it to keep it.",
 	}},
-	{Type: "firewall_redirect", Schema: "FirewallRedirects", Collection: "firewall/redirects", Kind: "collection", Label: "firewall redirect", GenDataSource: true, Nested: matchFields(true), SchemaVersion: 1, Descs: map[string]string{
+	{Type: "firewall_redirect", Schema: "FirewallRedirects", Collection: "firewall/redirects", Kind: "collection", Label: "firewall redirect", GenDataSource: true, Nested: matchFields(true), SchemaVersion: 1, Descs: withDescs(fwRateDescs("redirect", true, false), map[string]string{
 		"enabled":    "Whether the redirect is active. Unset means true." + fwSkipBoolDesc,
 		"reflection": "Whether firewall4 adds NAT reflection rules, so that internal hosts reach the redirect through the external address. Unset, firewall4 adds them. A stored value that firewall4 cannot parse, such as `YES`, reads null too, and firewall4 then skips the section.",
-	}, WriteDescs: map[string]string{
+	}), WriteDescs: map[string]string{
 		"enabled": fwSkipBoolWrite,
 	}},
 	{Type: "firewall_forwarding", Schema: "FirewallForwardings", Collection: "firewall/forwardings", Kind: "collection", Label: "firewall forwarding", GenDataSource: true, Descs: map[string]string{
@@ -211,12 +284,12 @@ var descriptors = []descriptor{
 	}, WriteDescs: map[string]string{
 		"enabled": fwSkipBoolWrite,
 	}},
-	{Type: "firewall_nat", Schema: "FirewallNat", Collection: "firewall/nat", Kind: "collection", Label: "firewall NAT rule", GenDataSource: true, Nested: natMatchFields(), Descs: map[string]string{
+	{Type: "firewall_nat", Schema: "FirewallNat", Collection: "firewall/nat", Kind: "collection", Label: "firewall NAT rule", GenDataSource: true, Nested: natMatchFields(), Descs: withDescs(fwRateDescs("NAT rule", false, false), map[string]string{
 		"target":  "What to do with matched traffic: `SNAT` rewrites the source to `snat_ip`/`snat_port`, `MASQUERADE` rewrites it to the outbound interface address, `ACCEPT` exempts it from source NAT. Defaults to `MASQUERADE`. A read also gives `NPT`, which the firewall4 of OpenWrt main takes. uapi refuses a change of `target` to `NPT`, and from uapi 3.5.0 an update that keeps a stored `NPT` passes.",
 		"snat_ip": "IPv4 address to rewrite the source to. Requires target `SNAT`. On a stored `NPT` rule, the prefix that firewall4 maps `match.src_ip` to.",
 		"name":    "Human-readable label for this NAT rule.",
 		"enabled": "Whether the NAT rule is active. Unset means true." + fwSkipBoolDesc,
-	}, WriteDescs: map[string]string{
+	}), WriteDescs: map[string]string{
 		"enabled": fwSkipBoolWrite,
 	}},
 	{Type: "firewall_defaults", Schema: "FirewallDefaults", Collection: "firewall/defaults", Kind: "singleton", Label: "firewall defaults", GenDataSource: true, Descs: map[string]string{
@@ -369,24 +442,37 @@ var descriptors = []descriptor{
 		"legacy_rates": "Whether the legacy 802.11b rates are allowed. Defaults to false. Needs uapi 3.2.0 or later.",
 	}},
 	{Type: "wireless_interface", Schema: "WirelessInterfaces", Collection: "wireless/interfaces", Kind: "collection", Label: "wireless interface", GenDataSource: true, Runtime: "wireless", PatchUpdates: true, SchemaVersion: 1, Descs: map[string]string{
-		"device":                 "Radios of this SSID, as `uapi_wireless_device` ids. A read gives a list, also for one radio that uci holds as a string. A list since provider 4.0.",
-		"network":                "Network interfaces that this SSID joins. A read gives a list, also for one network that uci holds as a string. A list since provider 4.0.",
-		"mode":                   "Operating mode: `ap`, `sta`, `adhoc`, `monitor` or `mesh`. A section without a mode reads null, and wifi-scripts sets up nothing for it. A read also gives `wds` or `ahdemo`, which wifi-scripts skips and uapi refuses in a write.",
-		"ssid":                   "Network name that the access point broadcasts. A list that uci holds reads as its JSON text, such as `[ \"home\", \"net\" ]`, which hostapd broadcasts.",
-		"encryption":             "Encryption mode, such as `psk2`, `sae` or `owe`. A forced cipher follows a `+`, as LuCI writes it: `psk2+ccmp`. From uapi 3.5.0, a write of a WEP value (`wep`, `wep-open`, `wep-shared`) answers 422 unless the router sets WEP up, which needs the shell wifi-scripts. A stock image builds the ucode wifi-scripts, which give the daemon no WEP key, so the SSID would run without encryption.",
-		"ieee80211r":             "Whether 802.11r fast BSS transition is on, for roaming between the access points of one mobility domain. Defaults to false. Needs uapi 3.2.0 or later.",
-		"ft_over_ds":             "Whether 802.11r runs over the distribution system instead of over the air. Defaults to false. Needs uapi 3.2.0 or later.",
-		"ft_psk_generate_local":  "Whether the 802.11r keys are generated locally instead of through the R0/R1 key holders. Unset means true when `encryption` is psk2 or psk-mixed, with or without a forced cipher, and false otherwise. 802.11r needs WPA2 or later, so plain psk gets no fast transition. Needs uapi 3.2.0 or later.",
-		"mobility_domain":        "802.11r mobility domain, 4 hex digits. Unset, OpenWrt derives it from the SSID. Needs uapi 3.2.0 or later.",
-		"nasid":                  "802.11r NAS identifier of this access point. Needs uapi 3.2.0 or later.",
-		"reassociation_deadline": "802.11r reassociation deadline in time units of 1.024 ms, from 1000 to 65535. Unset, OpenWrt uses 20000. Needs uapi 3.2.0 or later.",
-		"r0_key_lifetime":        "802.11r lifetime of the PMK-R0 in minutes. Unset, hostapd uses 14 days (20160 minutes). 0 turns the timeout off. Needs uapi 3.2.0 or later.",
-		"r1_key_holder":          "802.11r R1 key holder id, 12 hex digits. Unset, hostapd derives it from the BSSID. Needs uapi 3.2.0 or later.",
-		"pmk_r1_push":            "Whether the PMK-R1 is pushed to the other key holders instead of being pulled by them. Defaults to false. Needs uapi 3.2.0 or later.",
-		"r0kh":                   "802.11r R0 key holders, as `<MAC>,<NAS id>,<key>` entries. Write-only: never returned by the API, see `has_r0kh`. Removing it from the configuration keeps the entries on the router, as with `key`; set it to `[]` to remove them. Needs uapi 3.2.0 or later.",
-		"r1kh":                   "802.11r R1 key holders, as `<MAC>,<R1KH id>,<key>` entries. Write-only: never returned by the API, see `has_r1kh`. Removing it from the configuration keeps the entries on the router, as with `key`; set it to `[]` to remove them. Needs uapi 3.2.0 or later.",
-		"has_r0kh":               "Whether R0 key holders are configured (the entries are never returned).",
-		"has_r1kh":               "Whether R1 key holders are configured (the entries are never returned).",
+		"device":                   "Radios of this SSID, as `uapi_wireless_device` ids. A read gives a list, also for one radio that uci holds as a string. A list since provider 4.0.",
+		"network":                  "Network interfaces that this SSID joins. A read gives a list, also for one network that uci holds as a string. A list since provider 4.0.",
+		"mode":                     "Operating mode: `ap`, `sta`, `adhoc`, `monitor` or `mesh`. A section without a mode reads null, and wifi-scripts sets up nothing for it. A read also gives `wds` or `ahdemo`, which wifi-scripts skips and uapi refuses in a write.",
+		"ssid":                     "Network name that the access point broadcasts. A list that uci holds reads as its JSON text, such as `[ \"home\", \"net\" ]`, which hostapd broadcasts.",
+		"encryption":               "Encryption mode, such as `psk2`, `sae` or `owe`. A forced cipher follows a `+`, as LuCI writes it: `psk2+ccmp`. From uapi 3.5.0, a write of a WEP value (`wep`, `wep-open`, `wep-shared`) answers 422 unless the router sets WEP up, which needs the shell wifi-scripts. A stock image builds the ucode wifi-scripts, which give the daemon no WEP key, so the SSID would run without encryption.",
+		"ieee80211r":               "Whether 802.11r fast BSS transition is on, for roaming between the access points of one mobility domain. Defaults to false. Needs uapi 3.2.0 or later.",
+		"ft_over_ds":               "Whether 802.11r runs over the distribution system instead of over the air. Defaults to false. Needs uapi 3.2.0 or later.",
+		"ft_psk_generate_local":    "Whether the 802.11r keys are generated locally instead of through the R0/R1 key holders. Unset means true when `encryption` is psk2 or psk-mixed, with or without a forced cipher, and false otherwise. 802.11r needs WPA2 or later, so plain psk gets no fast transition. Needs uapi 3.2.0 or later.",
+		"mobility_domain":          "802.11r mobility domain, 4 hex digits. Unset, OpenWrt derives it from the SSID. Needs uapi 3.2.0 or later.",
+		"nasid":                    "802.11r NAS identifier of this access point. Needs uapi 3.2.0 or later.",
+		"reassociation_deadline":   "802.11r reassociation deadline in time units of 1.024 ms, from 1000 to 65535. Unset, OpenWrt uses 20000. Needs uapi 3.2.0 or later.",
+		"r0_key_lifetime":          "802.11r lifetime of the PMK-R0 in minutes. Unset, hostapd uses 14 days (20160 minutes). 0 turns the timeout off. Needs uapi 3.2.0 or later.",
+		"r1_key_holder":            "802.11r R1 key holder id, 12 hex digits. Unset, hostapd derives it from the BSSID. Needs uapi 3.2.0 or later.",
+		"pmk_r1_push":              "Whether the PMK-R1 is pushed to the other key holders instead of being pulled by them. Defaults to false. Needs uapi 3.2.0 or later.",
+		"r0kh":                     "802.11r R0 key holders, as `<MAC>,<NAS id>,<key>` entries. Write-only: never returned by the API, see `has_r0kh`. Removing it from the configuration keeps the entries on the router, as with `key`; set it to `[]` to remove them. Needs uapi 3.2.0 or later.",
+		"r1kh":                     "802.11r R1 key holders, as `<MAC>,<R1KH id>,<key>` entries. Write-only: never returned by the API, see `has_r1kh`. Removing it from the configuration keeps the entries on the router, as with `key`; set it to `[]` to remove them. Needs uapi 3.2.0 or later.",
+		"has_r0kh":                 "Whether R0 key holders are configured (the entries are never returned).",
+		"has_r1kh":                 "Whether R1 key holders are configured (the entries are never returned).",
+		"bss_transition":           "Whether 802.11v BSS transition management is on, with which an access point asks a station to roam. Unset means false." + wifiFullHostapd + needs420,
+		"ieee80211k":               "Whether 802.11k radio resource measurement of an access point is on. It turns on `rrm_neighbor_report` and `rrm_beacon_report`, unless one is set to false. Unset means false." + needs420,
+		"ieee80211w":               "802.11w management frame protection: 0 off, 1 optional, 2 required. It needs WPA2 or later. Unset, wifi-scripts takes 2 with `sae`, `owe`, `wpa3` and `wpa3-192`, 1 with `sae-mixed` and `wpa3-mixed`, and 1 on an access point with an EHT `htmode`, except with `sae-compat`. It takes 0 otherwise. The ucode wifi-scripts take 2 where that is the default, and for each access point on 6 GHz, whatever is stored. A read gives the stored number, and wifi-scripts stops the setup of the radio for one outside 0 to 2." + needs420,
+		"ieee80211w_max_timeout":   "802.11w association SA query maximum timeout of an access point, in time units of 1.024 ms, from 1 to 4294967295. Unset means 1000. It applies only with management frame protection. wifi-scripts stops the setup of the radio, with all its SSIDs, for a value outside the range on an enabled SSID, also without the protection, so uapi refuses such a value on an enabled SSID." + needs420,
+		"ieee80211w_retry_timeout": "802.11w association SA query retry timeout of an access point, in time units of 1.024 ms, from 1 to 4294967295. Unset means 201. It applies only with management frame protection. wifi-scripts stops the setup of the radio, with all its SSIDs, for a value outside the range on an enabled SSID, also without the protection, so uapi refuses such a value on an enabled SSID." + needs420,
+		"ocv":                      "Operating channel validation: 0 off, 1 on, 2 on with the workaround for stations that claim OCV and send no channel information. Unset means 0. It needs management frame protection, which the ucode wifi-scripts turn on as optional on an access point when it is off. uapi refuses 2 outside mode `ap`, as LuCI does, and answers 422 `conflict` to 1 and 2 when the daemon of the mode is built without OCV. In mode `sta` and `adhoc`, uapi refuses 1 and 2 while `ieee80211w` is 0, unless the encryption turns the protection on." + needs420,
+		"proxy_arp":                "Whether 802.11v proxy ARP is on: the access point answers ARP requests for its stations, which can then stay asleep. The ucode wifi-scripts also turn station isolation on with it, whatever `isolate` holds. Unset means false." + wifiFullHostapd + needs420,
+		"rrm_beacon_report":        "Whether the 802.11k beacon report is on. Unset, it follows `ieee80211k`. True turns it on also with `ieee80211k` off." + needs420,
+		"rrm_neighbor_report":      "Whether the 802.11k neighbor report is on. Unset, it follows `ieee80211k`. True turns it on also with `ieee80211k` off." + needs420,
+		"time_advertisement":       "802.11v time advertisement in management frames: 0 off, 2 the UTC time. Unset means 0. A read gives the number that wifi-scripts reads from the stored text. wifi-scripts stops the setup of the radio for a value other than 0 and 2." + needs420,
+		"time_zone":                "Local time zone that the access point advertises, as a POSIX TZ string such as `CET-1CEST,M3.5.0,M10.5.0/3`. LuCI shows it with `time_advertisement` 2. uapi takes 4 to 255 bytes, the lengths that hostapd takes, so it refuses `UTC` and takes `UTC0`." + needs420,
+		"wnm_sleep_mode":           "Whether 802.11v WNM sleep mode is on, a longer sleep for stations. Unset means false." + wifiFullHostapd + needs420,
+		"wnm_sleep_mode_no_keys":   "Whether the access point sends no group key in the answer that ends a WNM sleep, a workaround for stations that take a key reinstallation there. It matters only with `wnm_sleep_mode`. Unset means false." + wifiFullHostapd + needs420,
 	}, WriteDescs: map[string]string{
 		"mode": "uapi stores no mode when the configuration sets none, so set `ap` for an access point.",
 	}},
@@ -416,19 +502,71 @@ var descriptors = []descriptor{
 		"instance": dnsmasqInstanceWrite,
 	}},
 	{Type: "dhcp_server", Schema: "DhcpServers", Collection: "dhcp/servers", Kind: "collection", Label: "dhcp server", GenDataSource: true, Descs: map[string]string{
-		"dhcpv4":      "DHCPv4 service on this interface: `server`, `disabled`, `relay` or `hybrid`. dnsmasq serves on every value but `disabled`, and takes an unset value as `disabled`. odhcpd has no DHCPv4 relay and serves on every value but `disabled` too, but only when `dhcp/odhcpd` sets `maindhcp`, and it takes an unset option as `disabled`. LuCI offers only `server` and `disabled`, and its DHCP setup writes `server`. odhcpd.defaults writes it into the stock `lan`. Reads null when unset. Needs uapi 3.3.0 or later.",
-		"ra_flags":    "Flags of the router advertisements: `managed-config` (clients ask for a DHCPv6 address), `other-config`, `home-agent`, or `none`, which LuCI writes when no flag is selected. The stock `lan` carries `managed-config` and `other-config`, and a PUT that left the field out removed them, so clients that follow the managed flag stopped asking DHCPv6. Unset reads null, which odhcpd takes as `other-config` only, and `none` sets no flag. Needs uapi 3.3.0 or later.",
-		"ra_slaac":    "Whether the router advertisements offer SLAAC addressing. odhcpd.defaults writes it into the stock `lan`, and a PUT that left the field out removed it. Reads true when unset, as odhcpd takes unset. odhcpd reads only `1`, `true`, `0` and `false`, and takes true for any other stored value. Needs uapi 3.3.0 or later.",
-		"dhcp_option": "DHCP options that dnsmasq sends, one per entry, such as `6,192.168.1.1`. dnsmasq.init passes each list entry whole, and dnsmasq reads it as one option. From uapi 3.2.0, an option that holds several words reads as one entry per word, as dnsmasq.init splits it. uapi 3.2.0 also refuses an entry in which an address is followed by whitespace and another option, such as `3,10.0.0.1 6,10.0.0.1`. A space in a text option, such as `15,my domain`, is valid.",
+		"dhcpv4":                 "DHCPv4 service on this interface: `server`, `disabled`, `relay` or `hybrid`. dnsmasq serves on every value but `disabled`, and takes an unset value as `disabled`. odhcpd has no DHCPv4 relay and serves on every value but `disabled` too, but only when `dhcp/odhcpd` sets `maindhcp`, and it takes an unset option as `disabled`. LuCI offers only `server` and `disabled`, and its DHCP setup writes `server`. odhcpd.defaults writes it into the stock `lan`. Reads null when unset. Needs uapi 3.3.0 or later.",
+		"ra_flags":               "Flags of the router advertisements: `managed-config` (clients ask for a DHCPv6 address), `other-config`, `home-agent`, or `none`, which LuCI writes when no flag is selected. The stock `lan` carries `managed-config` and `other-config`, and a PUT that left the field out removed them, so clients that follow the managed flag stopped asking DHCPv6. Unset reads null, which odhcpd takes as `other-config` only, and `none` sets no flag. Needs uapi 3.3.0 or later.",
+		"ra_slaac":               "Whether the router advertisements offer SLAAC addressing. odhcpd.defaults writes it into the stock `lan`, and a PUT that left the field out removed it. Reads true when unset, as odhcpd takes unset. odhcpd reads only `1`, `true`, `0` and `false`, and takes true for any other stored value. Needs uapi 3.3.0 or later.",
+		"dhcp_option":            "DHCP options that dnsmasq sends, one per entry, such as `6,192.168.1.1`. dnsmasq.init passes each list entry whole, and dnsmasq reads it as one option. From uapi 3.2.0, an option that holds several words reads as one entry per word, as dnsmasq.init splits it. uapi 3.2.0 also refuses an entry in which an address is followed by whitespace and another option, such as `3,10.0.0.1 6,10.0.0.1`. A space in a text option, such as `15,my domain`, is valid.",
+		"dhcpv6_pd":              "Whether the DHCPv6 server of odhcpd delegates prefixes to clients. Unset means true." + odhcpdBoolDesc + needs420,
+		"dhcpv6_pd_min_len":      "Shortest prefix length, so the largest prefix, that odhcpd delegates to a client. A client that asks for a shorter length gets this one. Unset gives 62. 0 sets no limit. LuCI takes 1 to 64." + needs420,
+		"dnr":                    "Encrypted DNS servers that odhcpd announces over RA, DHCPv6 and, when it serves it, DHCPv4 (RFC 9463). Each entry is `<priority> <domain name> [<address>,<address> [<parameter>=<value> ...]]`, such as `100 dns.example.com 2001:db8::53,192.0.2.53 alpn=doq port=853`. The priority is 1 to 65535. `_lifetime=<seconds>` sets the lifetime of the server. odhcpd logs an error for an entry that it cannot parse, and announces the others. A stored option reads as its words, as odhcpd and LuCI take it." + needs420,
+		"dns_service":            "Whether odhcpd announces the address of the router as IPv6 DNS server. Unset means true. It matters only without the uci option `dns`, which uapi does not model." + odhcpdBoolDesc + needs420,
+		"ipv6_only_preferred":    "Seconds that a DHCPv4 client that can work without IPv4 waits before it asks for an address again (RFC 8925). 0 or unset sends no such option. odhcpd raises 1 to 299 to 300, and LuCI takes 0 or 300 to 86400. odhcpd sends it only when it serves DHCPv4, which needs `maindhcp` of `uapi_dhcp_odhcpd`. dnsmasq ignores it." + needs420,
+		"master":                 "Whether this interface is the upstream side from which odhcpd relays RA and DHCPv6 and proxies NDP to the other interfaces. `ra` and `dhcpv6` must be `relay` or `hybrid` here to relay. odhcpd sends no router advertisements of its own on such an interface. Unset means false. LuCI lets only one section set it, and uapi does not check that." + odhcpdBoolDesc + needs420,
+		"max_preferred_lifetime": "Upper limit for the preferred lifetime of the prefixes that odhcpd announces: a number of seconds, or with a suffix `s`, `m`, `h`, `d` or `w`, or `infinite`. Unset gives `45m`. odhcpd raises a value below 60 seconds to 60, and takes the default for a value that it cannot parse." + needs420,
+		"max_valid_lifetime":     "Upper limit for the valid lifetime of the prefixes that odhcpd announces, in the form of `max_preferred_lifetime`. Unset gives `90m`. odhcpd lowers a preferred lifetime above the valid one to it." + needs420,
+		"ndproxy_routing":        "Whether odhcpd adds routes to the IPv6 neighbours that it proxies. Unset means true. It matters only with the uci option `ndp`, which uapi does not model." + odhcpdBoolDesc + needs420,
+		"ndproxy_slave":          "Whether this interface is an external NDP proxy slave of odhcpd. Unset means false. It matters only with the uci option `ndp`, which uapi does not model." + odhcpdBoolDesc + needs420,
+		"ntp":                    "NTP servers that odhcpd announces, each an IPv4 address, an IPv6 address or a host name. It sends the IPv6 addresses and the names over DHCPv6, and the IPv4 addresses only over DHCPv4. Unset, a version of odhcpd after 2026-12-05 announces the address of the router when its NTP server serves the interface. uapi refuses `0.0.0.0` and `::`, for which odhcpd drops the whole interface. dnsmasq ignores it." + needs420,
+		"ra_hoplimit":            "Hop limit in the router advertisements of odhcpd. 0 or unset gives the hop limit of the interface." + needs420,
+		"ra_lifetime":            "Router lifetime in the router advertisements of odhcpd, in seconds. 0 says that this router is no default router. Unset gives 2700. odhcpd raises another value below `ra_maxinterval` to it. Some old hosts ignore a lifetime above 9000. dnsmasq ignores it and sends 7200." + needs420,
+		"ra_maxinterval":         "Longest time between two unsolicited router advertisements of odhcpd, in seconds. Unset gives 600. odhcpd raises a value below 4 to 4, and lowers one that is too large for a router lifetime. uapi refuses a value below 200 without a `ra_mininterval`, because odhcpd keeps the 200 of an unset one and then stops its periodic advertisements." + needs420,
+		"ra_mininterval":         "Shortest time between two unsolicited router advertisements of odhcpd, in seconds. Unset gives 200, whatever `ra_maxinterval` holds. odhcpd raises a value below 3 to 3, and lowers one above three quarters of `ra_maxinterval` to that." + needs420,
+		"ra_mtu":                 "MTU in the router advertisements of odhcpd. Unset gives the MTU of the interface, and odhcpd lowers a larger value to it." + needs420,
+		"ra_pref64":              "NAT64 prefix that odhcpd announces in its router advertisements (RFC 8781), such as `64:ff9b::/96`. RFC 8781 has only the lengths 96, 64, 56, 48, 40 and 32, and odhcpd announces no prefix of another length. LuCI takes any length. Unset announces none." + needs420,
+		"ra_preference":          "Preference of this router in its router advertisements, for a client that hears several routers: `low`, `medium` or `high`. Unset gives `medium`. odhcpd also takes `default`, which is `medium`, and gives `medium` for any other value. dnsmasq.init reads the option too, for the router advertisements that dnsmasq sends in place of odhcpd, and there any value that holds `high` or `low` is that preference." + needs420,
+		"ra_reachabletime":       "Reachable time in the router advertisements of odhcpd, in milliseconds: how long a client takes a neighbour as reachable after it confirmed it. 0 or unset leaves it unspecified." + needs420,
+		"ra_retranstime":         "Retransmission time in the router advertisements of odhcpd, in milliseconds: how long a client waits between two neighbour solicitations. 0 or unset leaves it unspecified." + needs420,
 	}, WriteDescs: map[string]string{
 		"dhcpv4": "To serve DHCPv4 with dnsmasq, set `server`.",
+		"dnr":    listKeepWrite,
+		"ntp":    listKeepWrite,
 	}},
 	{Type: "dhcp_dnsmasq", Schema: "DhcpDnsmasq", Collection: "dhcp/dnsmasq", Kind: "singleton", Label: "dnsmasq settings", GenDataSource: true, Descs: map[string]string{
-		"server":  "Upstream DNS servers, one per entry, each a dnsmasq `server`, such as `10.128.2.1` or `/example.com/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option server`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place.",
-		"address": "Fixed DNS answers, one per entry, each a dnsmasq `address`, such as `/example.lan/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option address`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place.",
+		"server":           "Upstream DNS servers, one per entry, each a dnsmasq `server`, such as `10.128.2.1` or `/example.com/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option server`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place.",
+		"address":          "Fixed DNS answers, one per entry, each a dnsmasq `address`, such as `/example.lan/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option address`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place.",
+		"addnhosts":        "Paths of more hosts files, or of directories of them, that dnsmasq reads and answers from. The jail of dnsmasq gets each path read-only. dnsmasq.init splits a path at whitespace and expands `*`, `?` and `[` for the jail, so uapi refuses them." + dnsmasqListDesc + needs420,
+		"allservers":       "Whether dnsmasq sends each query to all upstream servers, and answers with the first reply. Unset means false." + needs420,
+		"bogusnxdomain":    "Addresses, each with an optional prefix length, that turn an upstream answer that holds one into a name that does not exist. dnsmasq does not start with an entry that is no address, so uapi refuses it." + dnsmasqListDesc + needs420,
+		"dnsforwardmax":    "DNS queries that can wait for an upstream server at the same time. Unset, dnsmasq takes 150. With 0, dnsmasq refuses every query that it forwards." + needs420,
+		"ednspacket_max":   "Largest EDNS UDP packet in bytes that dnsmasq takes and announces. Unset, dnsmasq takes 1232, and it takes a value below 512 as 512. dnsmasq keeps only the low 16 bits of a stored value above 65535." + needs420,
+		"filter_a":         "Whether dnsmasq removes the IPv4 addresses (A) from the answers. A client without IPv6 then reaches no name. Unset means false." + needs420,
+		"filter_aaaa":      "Whether dnsmasq removes the IPv6 addresses (AAAA) from the answers. With `filter_a` too, no answer holds an address. Unset means false." + needs420,
+		"interface":        "The only interfaces on which dnsmasq answers DNS and DHCP, besides loopback, each a network interface id or a device name, where a final `*` matches any ending. Unset, dnsmasq answers on all. A list without `lan` leaves the LAN without DNS and DHCP, and so does a list that holds only names that do not exist." + dnsmasqListDesc + needs420,
+		"listen_address":   "The only addresses on which dnsmasq answers DNS and DHCP, besides the interfaces of `interface`. A list without the LAN address of the router leaves the LAN without DNS and DHCP, and without `127.0.0.1` the router itself has none, unless `interface` holds an entry. dnsmasq does not start with an entry that is no address, so uapi refuses it. An IPv6 address takes no `%` zone." + dnsmasqListDesc + needs420,
+		"localise_queries": "Whether dnsmasq answers, for a name of a hosts file with several IPv4 addresses, only the ones in the subnet of the interface that the query came in on, if there is one. Unset means false. The stock config sets it." + needs420,
+		"localservice":     "Whether dnsmasq answers only DNS clients whose address is in a subnet of the router. Unset means false. The stock config sets it. dnsmasq ignores it when `interface`, `notinterface` or `listen_address` holds an entry." + needs420,
+		"logqueries":       "Whether dnsmasq writes each DNS query to syslog, with the address of the client. The log then holds the names that each client looks up, and older lines leave it sooner. Unset means false." + needs420,
+		"max_cache_ttl":    "Seconds that dnsmasq keeps an answer in its cache at most. 0 or unset sets no limit." + needs420,
+		"min_cache_ttl":    "Seconds that dnsmasq keeps an answer in its cache at least, for an answer with a shorter TTL. dnsmasq takes a value above 3600 as 3600, and it wins over `max_cache_ttl`. 0 or unset keeps the TTL." + needs420,
+		"nohosts":          "Whether dnsmasq does not read `/etc/hosts`. It still reads the hosts files of `addnhosts` and of dnsmasq.init. Unset means false." + needs420,
+		"nonegcache":       "Whether dnsmasq does not cache negative answers, such as for a name that does not exist. Unset means false." + needs420,
+		"notinterface":     "Interfaces on which dnsmasq answers neither DNS nor DHCP, each a network interface id or a device name, where a final `*` matches any ending. It wins over `interface`. An entry `lan` leaves the LAN without DNS and DHCP, and `loopback` leaves the router itself without dnsmasq." + dnsmasqListDesc + needs420,
+		"queryport":        "Source port of every query to an upstream server. Unset, dnsmasq takes a random port for each, which protects against forged answers. 0 takes one port that the system chooses, without that protection. It must differ from the DNS port of dnsmasq, 53 when the uci option `port` is unset, because dnsmasq otherwise forwards no query." + needs420,
+		"rebind_domain":    "Domains whose upstream answers can hold a private address, each a dnsmasq `rebind-domain-ok`: a name such as `example.lan`, or several as `/a.lan/b.lan/`. A name covers its subdomains. dnsmasq.init reads it only while `rebind_protection` is true. uapi refuses a name of more than 253 characters, with a label of more than 63 characters or with a character outside ASCII, because dnsmasq crashes on the next query with it. Write such a name in its `xn--` form." + dnsmasqListDesc + needs420,
+		"rebind_localhost": "Whether an upstream answer in 127.0.0.0/8 or ::1 passes the rebind protection, as a DNS blocklist service (RBL) needs. Unset means false. The stock config sets it. dnsmasq.init reads it only while `rebind_protection` is true." + needs420,
+		"strictorder":      "Whether dnsmasq asks the upstream servers in the order in which the resolv file lists them, and not first the ones that answered last. Unset means false." + needs420,
+	}, WriteDescs: map[string]string{
+		"addnhosts":      listKeepWrite,
+		"bogusnxdomain":  listKeepWrite,
+		"interface":      listKeepWrite,
+		"listen_address": listKeepWrite,
+		"notinterface":   listKeepWrite,
+		"rebind_domain":  listKeepWrite,
+		"ednspacket_max": "The stock configuration of OpenWrt sets 1232. The first apply removes a value that the configuration does not set, and warns about it.",
 	}},
 	{Type: "dhcp_odhcpd", Schema: "DhcpOdhcpd", Collection: "dhcp/odhcpd", Kind: "singleton", Label: "odhcpd settings", GenDataSource: true, Descs: map[string]string{
 		"maindhcp": "Whether odhcpd serves DHCPv4 in place of dnsmasq. dnsmasq.init reads only the section named `odhcpd`: dnsmasq stops serving DHCPv4 for a value above 0 there, while odhcpd is installed. From uapi 3.3.0, a read gives what dnsmasq.init reads: true only for `1` in that section. A write of true stores `1` and of false `0`, so a write that sends the field makes both daemons agree. A stored `true` or `2` reads false: odhcpd keeps its own value, which a reload does not reset. null removes the option, and odhcpd then keeps its value until it restarts.",
+		"leasedir": "Directory where odhcpd of OpenWrt main writes the lease file `odhcpd.leases.<interface>` of each interface that it serves as `server`, since 2026-12-05. odhcpd makes the directory, rewrites a file at each lease change, and moves the files at a reload when the directory changes. Unset, odhcpd writes no lease file. The upgrade of odhcpd sets `/tmp/odhcpd/leases` in the section named `odhcpd` when it has none, and so does a new config. When odhcpd runs in its jail as the user `odhcpd`, the init script gives the directory to odhcpd only for an absolute path whose directories belong to root, and logs an error for another one. LuCI shows it as `Lease directory`. odhcpd of OpenWrt 25.12 ignores it and writes `leasefile`." + needs420,
 	}},
 	// snmpd
 	{Type: "snmpd_access", Schema: "SnmpdAccesses", Collection: "snmpd/accesses", Kind: "collection", Label: "snmpd access", GenDataSource: true, Descs: map[string]string{

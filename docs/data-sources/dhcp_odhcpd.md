@@ -23,6 +23,7 @@ data "uapi_dhcp_odhcpd" "example" {}
 
 - `etag` (String) Opaque ETag of the resource's current state.
 - `id` (String) Stable id.
+- `leasedir` (String) Directory where odhcpd of OpenWrt main writes the lease file `odhcpd.leases.<interface>` of each interface that it serves as `server`, since 2026-12-05. odhcpd makes the directory, rewrites a file at each lease change, and moves the files at a reload when the directory changes. Unset, odhcpd writes no lease file. The upgrade of odhcpd sets `/tmp/odhcpd/leases` in the section named `odhcpd` when it has none, and so does a new config. When odhcpd runs in its jail as the user `odhcpd`, the init script gives the directory to odhcpd only for an absolute path whose directories belong to root, and logs an error for another one. LuCI shows it as `Lease directory`. odhcpd of OpenWrt 25.12 ignores it and writes `leasefile`. Needs uapi 4.2.0 or later.
 - `leasefile` (String) uci option leasefile.
 - `leasetrigger` (String) uci option leasetrigger.
 - `loglevel` (Number) uci option loglevel.

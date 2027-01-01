@@ -353,7 +353,8 @@ func (m *mockUAPI) handle(w http.ResponseWriter, r *http.Request) {
 	case path == "/dhcp/leases" && r.Method == http.MethodGet && r.URL.Query().Get("family") == "v6":
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode([]map[string]any{
-			{"duid": "00010203", "iaid": "abcd", "interface": "br-lan", "ia_type": "IA_PD", "ip": "2001:db8::", "prefix_length": 60, "expires_at": 1893456000, "hostname": nil, "runtime": map[string]any{}},
+			{"duid": "00010203", "iaid": "abcd", "interface": "br-lan", "ia_type": "IA_PD", "ip": "2001:db8::", "prefix_length": 60, "expires_at": 1893456000, "hostname": nil, "self_generated": false, "runtime": map[string]any{}},
+			{"duid": "00010204", "iaid": "0", "interface": "br-lan", "ia_type": "IA_NA", "ip": "2001:db8:0:1::42", "prefix_length": nil, "expires_at": 1893457000, "hostname": "dyn-00010204", "self_generated": true, "runtime": map[string]any{}},
 		})
 		return
 	case path == "/dhcp/leases" && r.Method == http.MethodGet:
@@ -655,7 +656,12 @@ func (m *mockUAPI) handleSingleton(w http.ResponseWriter, r *http.Request, path 
 			apiErr(w, http.StatusPreconditionFailed, "precondition_failed")
 			return
 		}
+		// RFC 7396: null removes the key.
 		for k, v := range m.decode(r) {
+			if v == nil {
+				delete(obj, k)
+				continue
+			}
 			obj[k] = v
 		}
 		writeJSON(w, http.StatusOK, obj, etagOf(obj))
