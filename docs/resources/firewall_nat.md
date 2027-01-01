@@ -32,7 +32,7 @@ resource "uapi_firewall_nat" "example" {
 
 ### Optional
 
-- `enabled` (Boolean) Whether the NAT rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section. The next apply then removes that value, and the attribute reads its default, unless the configuration sets it.
+- `enabled` (Boolean) Whether the NAT rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section. If a stored value reads null, the next apply removes it, and the attribute then reads its default, unless the configuration sets it.
 - `id` (String) Resource id. Set it at create to choose the uci section name (e.g. `lan`); omit it to let uapi assign a prefixed ULID. Create-only: changing it forces replacement.
 - `limit` (String) How many packets this NAT rule matches at most: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. A leading `!` matches only the packets above the rate. The packets that it does not match go on to the next rules. Needs uapi 4.2.0 or later.
 - `limit_burst` (Number) How many packets above `limit` match in a burst. Unset or 0, nft applies 5. It has no effect without `limit`. A read gives the number as firewall4 parses it, so `0x10` reads 16. A stored value that is no integer reads null. Needs uapi 4.2.0 or later.

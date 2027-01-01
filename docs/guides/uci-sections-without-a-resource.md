@@ -23,7 +23,7 @@ that renames an option changes it.
 
 ## Use a uapi resource when one exists
 
-uapi 4.1 covers these uci section types. Manage them with the uapi resource of the type,
+uapi 4.1 and 4.2 cover these uci section types. Manage them with the uapi resource of the type,
 never through `/raw`. Two writers on one section undo each other at each apply.
 
 | Package | Section types |

@@ -203,6 +203,12 @@ resource "uapi_unbound_ext" "forwards" {
   "Managing pre-existing named sections" guide.
 - **Server-defaulted fields** (booleans, enum fallbacks, etc.) are modeled as
   `Optional + Computed`, so omitting them in config does not produce perpetual diffs.
+- **Caller-owned fields** are plain `Optional`, with no server default, such as `gateway` of
+  `uapi_network_interface` or `limit` of `uapi_firewall_rule`. Removing one from the
+  configuration removes the option from the router. When the router holds such an option and
+  the configuration does not set it, the next plan shows its removal. LuCI or the stock
+  OpenWrt configuration can write such an option, for example the `limit` of the rule
+  Allow-ICMPv6-Input. To keep the value, set it in the configuration.
 - **423 / 429 retries and parallelism.** uapi serializes writes per uci package (`423` locked)
   and rate-limits clients (`429`), both with `Retry-After`. The provider retries automatically
   (time-bounded with exponential backoff + jitter) and sends an `Idempotency-Key` on every create
