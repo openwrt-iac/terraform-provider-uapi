@@ -6,6 +6,18 @@ line). Format follows Keep a Changelog.
 
 ## [Unreleased]
 
+## [4.2.0] - 2027-01-01
+
+Tracks uapi 4.2.0. The firewall, dhcp, dnsmasq, odhcpd and wireless resources get the
+options that uapi 4.2.0 adds. An update of a firewall rule now keeps its `icmp_type`.
+
+uapi marks some of the new options as owned by the caller. After the upgrade, the first
+plan removes such an option when the router holds it and the configuration does not set
+it. To keep one, set it in the configuration. OpenWrt sets `limit` on its rules
+Allow-ICMPv6-Input and Allow-ICMPv6-Forward, so a configuration that manages one of them
+must set `limit`. The stock `ednspacket_max 1232` of dnsmasq is also such an option. Its
+removal has no effect, because dnsmasq uses 1232 when the option is unset.
+
 ### Added
 - The guide "Managing uci sections that no resource covers" shows how to manage such a
   section with `restapi_object` of Mastercard/restapi on the `/raw` passthrough of uapi,
