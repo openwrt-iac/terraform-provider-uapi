@@ -12,33 +12,46 @@ import (
 )
 
 type wirelessInterfaceDSModel struct {
-	ID                    types.String                   `tfsdk:"id"`
-	Managed               types.Bool                     `tfsdk:"managed"`
-	ETag                  types.String                   `tfsdk:"etag"`
-	Device                types.List                     `tfsdk:"device"`
-	Disabled              types.Bool                     `tfsdk:"disabled"`
-	Encryption            types.String                   `tfsdk:"encryption"`
-	FtOverDs              types.Bool                     `tfsdk:"ft_over_ds"`
-	FtPskGenerateLocal    types.Bool                     `tfsdk:"ft_psk_generate_local"`
-	HasKey                types.Bool                     `tfsdk:"has_key"`
-	HasR0kh               types.Bool                     `tfsdk:"has_r0kh"`
-	HasR1kh               types.Bool                     `tfsdk:"has_r1kh"`
-	Hidden                types.Bool                     `tfsdk:"hidden"`
-	Ieee80211r            types.Bool                     `tfsdk:"ieee80211r"`
-	Isolate               types.Bool                     `tfsdk:"isolate"`
-	Key                   types.String                   `tfsdk:"key"`
-	MobilityDomain        types.String                   `tfsdk:"mobility_domain"`
-	Mode                  types.String                   `tfsdk:"mode"`
-	Nasid                 types.String                   `tfsdk:"nasid"`
-	Network               types.List                     `tfsdk:"network"`
-	PmkR1Push             types.Bool                     `tfsdk:"pmk_r1_push"`
-	R0KeyLifetime         types.Int64                    `tfsdk:"r0_key_lifetime"`
-	R0kh                  types.List                     `tfsdk:"r0kh"`
-	R1KeyHolder           types.String                   `tfsdk:"r1_key_holder"`
-	R1kh                  types.List                     `tfsdk:"r1kh"`
-	ReassociationDeadline types.Int64                    `tfsdk:"reassociation_deadline"`
-	Ssid                  types.String                   `tfsdk:"ssid"`
-	Runtime               *wirelessInterfaceRuntimeModel `tfsdk:"runtime"`
+	ID                     types.String                   `tfsdk:"id"`
+	Managed                types.Bool                     `tfsdk:"managed"`
+	ETag                   types.String                   `tfsdk:"etag"`
+	BssTransition          types.Bool                     `tfsdk:"bss_transition"`
+	Device                 types.List                     `tfsdk:"device"`
+	Disabled               types.Bool                     `tfsdk:"disabled"`
+	Encryption             types.String                   `tfsdk:"encryption"`
+	FtOverDs               types.Bool                     `tfsdk:"ft_over_ds"`
+	FtPskGenerateLocal     types.Bool                     `tfsdk:"ft_psk_generate_local"`
+	HasKey                 types.Bool                     `tfsdk:"has_key"`
+	HasR0kh                types.Bool                     `tfsdk:"has_r0kh"`
+	HasR1kh                types.Bool                     `tfsdk:"has_r1kh"`
+	Hidden                 types.Bool                     `tfsdk:"hidden"`
+	Ieee80211k             types.Bool                     `tfsdk:"ieee80211k"`
+	Ieee80211r             types.Bool                     `tfsdk:"ieee80211r"`
+	Ieee80211w             types.Int64                    `tfsdk:"ieee80211w"`
+	Ieee80211wMaxTimeout   types.Int64                    `tfsdk:"ieee80211w_max_timeout"`
+	Ieee80211wRetryTimeout types.Int64                    `tfsdk:"ieee80211w_retry_timeout"`
+	Isolate                types.Bool                     `tfsdk:"isolate"`
+	Key                    types.String                   `tfsdk:"key"`
+	MobilityDomain         types.String                   `tfsdk:"mobility_domain"`
+	Mode                   types.String                   `tfsdk:"mode"`
+	Nasid                  types.String                   `tfsdk:"nasid"`
+	Network                types.List                     `tfsdk:"network"`
+	Ocv                    types.Int64                    `tfsdk:"ocv"`
+	PmkR1Push              types.Bool                     `tfsdk:"pmk_r1_push"`
+	ProxyArp               types.Bool                     `tfsdk:"proxy_arp"`
+	R0KeyLifetime          types.Int64                    `tfsdk:"r0_key_lifetime"`
+	R0kh                   types.List                     `tfsdk:"r0kh"`
+	R1KeyHolder            types.String                   `tfsdk:"r1_key_holder"`
+	R1kh                   types.List                     `tfsdk:"r1kh"`
+	ReassociationDeadline  types.Int64                    `tfsdk:"reassociation_deadline"`
+	RrmBeaconReport        types.Bool                     `tfsdk:"rrm_beacon_report"`
+	RrmNeighborReport      types.Bool                     `tfsdk:"rrm_neighbor_report"`
+	Ssid                   types.String                   `tfsdk:"ssid"`
+	TimeAdvertisement      types.Int64                    `tfsdk:"time_advertisement"`
+	TimeZone               types.String                   `tfsdk:"time_zone"`
+	WnmSleepMode           types.Bool                     `tfsdk:"wnm_sleep_mode"`
+	WnmSleepModeNoKeys     types.Bool                     `tfsdk:"wnm_sleep_mode_no_keys"`
+	Runtime                *wirelessInterfaceRuntimeModel `tfsdk:"runtime"`
 }
 
 var (
@@ -62,33 +75,46 @@ func (d *wirelessInterfaceDataSource) Schema(_ context.Context, _ datasource.Sch
 	resp.Schema = dsschema.Schema{
 		Description: "Look up the wireless interface.",
 		Attributes: map[string]dsschema.Attribute{
-			"id":                     dsIDAttribute(),
-			"managed":                dsManagedAttribute(),
-			"etag":                   dsComputedString("Opaque ETag of the resource's current state."),
-			"device":                 dsComputedStringList("Radios of this SSID, as `uapi_wireless_device` ids. A read gives a list, also for one radio that uci holds as a string. A list since provider 4.0."),
-			"disabled":               dsComputedBool("Whether the entry is disabled."),
-			"encryption":             dsComputedString("Encryption mode, such as `psk2`, `sae` or `owe`. A forced cipher follows a `+`, as LuCI writes it: `psk2+ccmp`. From uapi 3.5.0, a write of a WEP value (`wep`, `wep-open`, `wep-shared`) answers 422 unless the router sets WEP up, which needs the shell wifi-scripts. A stock image builds the ucode wifi-scripts, which give the daemon no WEP key, so the SSID would run without encryption."),
-			"ft_over_ds":             dsComputedBool("Whether 802.11r runs over the distribution system instead of over the air. Defaults to false. Needs uapi 3.2.0 or later."),
-			"ft_psk_generate_local":  dsComputedBool("Whether the 802.11r keys are generated locally instead of through the R0/R1 key holders. Unset means true when `encryption` is psk2 or psk-mixed, with or without a forced cipher, and false otherwise. 802.11r needs WPA2 or later, so plain psk gets no fast transition. Needs uapi 3.2.0 or later."),
-			"has_key":                dsComputedBool("Whether a key is configured (the value is never returned)."),
-			"has_r0kh":               dsComputedBool("Whether R0 key holders are configured (the entries are never returned)."),
-			"has_r1kh":               dsComputedBool("Whether R1 key holders are configured (the entries are never returned)."),
-			"hidden":                 dsComputedBool("uci option hidden."),
-			"ieee80211r":             dsComputedBool("Whether 802.11r fast BSS transition is on, for roaming between the access points of one mobility domain. Defaults to false. Needs uapi 3.2.0 or later."),
-			"isolate":                dsComputedBool("uci option isolate."),
-			"key":                    dsschema.StringAttribute{Computed: true, Sensitive: true, Description: "Always null; never returned by the API."},
-			"mobility_domain":        dsComputedString("802.11r mobility domain, 4 hex digits. Unset, OpenWrt derives it from the SSID. Needs uapi 3.2.0 or later."),
-			"mode":                   dsComputedString("Operating mode: `ap`, `sta`, `adhoc`, `monitor` or `mesh`. A section without a mode reads null, and wifi-scripts sets up nothing for it. A read also gives `wds` or `ahdemo`, which wifi-scripts skips and uapi refuses in a write."),
-			"nasid":                  dsComputedString("802.11r NAS identifier of this access point. Needs uapi 3.2.0 or later."),
-			"network":                dsComputedStringList("Network interfaces that this SSID joins. A read gives a list, also for one network that uci holds as a string. A list since provider 4.0."),
-			"pmk_r1_push":            dsComputedBool("Whether the PMK-R1 is pushed to the other key holders instead of being pulled by them. Defaults to false. Needs uapi 3.2.0 or later."),
-			"r0_key_lifetime":        dsComputedInt64("802.11r lifetime of the PMK-R0 in minutes. Unset, hostapd uses 14 days (20160 minutes). 0 turns the timeout off. Needs uapi 3.2.0 or later."),
-			"r0kh":                   dsschema.ListAttribute{ElementType: types.StringType, Computed: true, Sensitive: true, Description: "Always null; never returned by the API."},
-			"r1_key_holder":          dsComputedString("802.11r R1 key holder id, 12 hex digits. Unset, hostapd derives it from the BSSID. Needs uapi 3.2.0 or later."),
-			"r1kh":                   dsschema.ListAttribute{ElementType: types.StringType, Computed: true, Sensitive: true, Description: "Always null; never returned by the API."},
-			"reassociation_deadline": dsComputedInt64("802.11r reassociation deadline in time units of 1.024 ms, from 1000 to 65535. Unset, OpenWrt uses 20000. Needs uapi 3.2.0 or later."),
-			"ssid":                   dsComputedString("Network name that the access point broadcasts. A list that uci holds reads as its JSON text, such as `[ \"home\", \"net\" ]`, which hostapd broadcasts."),
-			"runtime":                wirelessInterfaceRuntimeAttribute(),
+			"id":                       dsIDAttribute(),
+			"managed":                  dsManagedAttribute(),
+			"etag":                     dsComputedString("Opaque ETag of the resource's current state."),
+			"bss_transition":           dsComputedBool("Whether 802.11v BSS transition management is on, with which an access point asks a station to roam. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later."),
+			"device":                   dsComputedStringList("Radios of this SSID, as `uapi_wireless_device` ids. A read gives a list, also for one radio that uci holds as a string. A list since provider 4.0."),
+			"disabled":                 dsComputedBool("Whether the entry is disabled."),
+			"encryption":               dsComputedString("Encryption mode, such as `psk2`, `sae` or `owe`. A forced cipher follows a `+`, as LuCI writes it: `psk2+ccmp`. From uapi 3.5.0, a write of a WEP value (`wep`, `wep-open`, `wep-shared`) answers 422 unless the router sets WEP up, which needs the shell wifi-scripts. A stock image builds the ucode wifi-scripts, which give the daemon no WEP key, so the SSID would run without encryption."),
+			"ft_over_ds":               dsComputedBool("Whether 802.11r runs over the distribution system instead of over the air. Defaults to false. Needs uapi 3.2.0 or later."),
+			"ft_psk_generate_local":    dsComputedBool("Whether the 802.11r keys are generated locally instead of through the R0/R1 key holders. Unset means true when `encryption` is psk2 or psk-mixed, with or without a forced cipher, and false otherwise. 802.11r needs WPA2 or later, so plain psk gets no fast transition. Needs uapi 3.2.0 or later."),
+			"has_key":                  dsComputedBool("Whether a key is configured (the value is never returned)."),
+			"has_r0kh":                 dsComputedBool("Whether R0 key holders are configured (the entries are never returned)."),
+			"has_r1kh":                 dsComputedBool("Whether R1 key holders are configured (the entries are never returned)."),
+			"hidden":                   dsComputedBool("uci option hidden."),
+			"ieee80211k":               dsComputedBool("Whether 802.11k radio resource measurement of an access point is on. It turns on `rrm_neighbor_report` and `rrm_beacon_report`, unless one is set to false. Unset means false. Needs uapi 4.2.0 or later."),
+			"ieee80211r":               dsComputedBool("Whether 802.11r fast BSS transition is on, for roaming between the access points of one mobility domain. Defaults to false. Needs uapi 3.2.0 or later."),
+			"ieee80211w":               dsComputedInt64("802.11w management frame protection: 0 off, 1 optional, 2 required. It needs WPA2 or later. Unset, wifi-scripts takes 2 with `sae`, `owe`, `wpa3` and `wpa3-192`, 1 with `sae-mixed` and `wpa3-mixed`, and 1 on an access point with an EHT `htmode`, except with `sae-compat`. It takes 0 otherwise. The ucode wifi-scripts take 2 where that is the default, and for each access point on 6 GHz, whatever is stored. A read gives the stored number, and wifi-scripts stops the setup of the radio for one outside 0 to 2. Needs uapi 4.2.0 or later."),
+			"ieee80211w_max_timeout":   dsComputedInt64("802.11w association SA query maximum timeout of an access point, in time units of 1.024 ms, from 1 to 4294967295. Unset means 1000. It applies only with management frame protection. wifi-scripts stops the setup of the radio, with all its SSIDs, for a value outside the range on an enabled SSID, also without the protection, so uapi refuses such a value on an enabled SSID. Needs uapi 4.2.0 or later."),
+			"ieee80211w_retry_timeout": dsComputedInt64("802.11w association SA query retry timeout of an access point, in time units of 1.024 ms, from 1 to 4294967295. Unset means 201. It applies only with management frame protection. wifi-scripts stops the setup of the radio, with all its SSIDs, for a value outside the range on an enabled SSID, also without the protection, so uapi refuses such a value on an enabled SSID. Needs uapi 4.2.0 or later."),
+			"isolate":                  dsComputedBool("uci option isolate."),
+			"key":                      dsschema.StringAttribute{Computed: true, Sensitive: true, Description: "Always null; never returned by the API."},
+			"mobility_domain":          dsComputedString("802.11r mobility domain, 4 hex digits. Unset, OpenWrt derives it from the SSID. Needs uapi 3.2.0 or later."),
+			"mode":                     dsComputedString("Operating mode: `ap`, `sta`, `adhoc`, `monitor` or `mesh`. A section without a mode reads null, and wifi-scripts sets up nothing for it. A read also gives `wds` or `ahdemo`, which wifi-scripts skips and uapi refuses in a write."),
+			"nasid":                    dsComputedString("802.11r NAS identifier of this access point. Needs uapi 3.2.0 or later."),
+			"network":                  dsComputedStringList("Network interfaces that this SSID joins. A read gives a list, also for one network that uci holds as a string. A list since provider 4.0."),
+			"ocv":                      dsComputedInt64("Operating channel validation: 0 off, 1 on, 2 on with the workaround for stations that claim OCV and send no channel information. Unset means 0. It needs management frame protection, which the ucode wifi-scripts turn on as optional on an access point when it is off. uapi refuses 2 outside mode `ap`, as LuCI does, and answers 422 `conflict` to 1 and 2 when the daemon of the mode is built without OCV. In mode `sta` and `adhoc`, uapi refuses 1 and 2 while `ieee80211w` is 0, unless the encryption turns the protection on. Needs uapi 4.2.0 or later."),
+			"pmk_r1_push":              dsComputedBool("Whether the PMK-R1 is pushed to the other key holders instead of being pulled by them. Defaults to false. Needs uapi 3.2.0 or later."),
+			"proxy_arp":                dsComputedBool("Whether 802.11v proxy ARP is on: the access point answers ARP requests for its stations, which can then stay asleep. The ucode wifi-scripts also turn station isolation on with it, whatever `isolate` holds. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later."),
+			"r0_key_lifetime":          dsComputedInt64("802.11r lifetime of the PMK-R0 in minutes. Unset, hostapd uses 14 days (20160 minutes). 0 turns the timeout off. Needs uapi 3.2.0 or later."),
+			"r0kh":                     dsschema.ListAttribute{ElementType: types.StringType, Computed: true, Sensitive: true, Description: "Always null; never returned by the API."},
+			"r1_key_holder":            dsComputedString("802.11r R1 key holder id, 12 hex digits. Unset, hostapd derives it from the BSSID. Needs uapi 3.2.0 or later."),
+			"r1kh":                     dsschema.ListAttribute{ElementType: types.StringType, Computed: true, Sensitive: true, Description: "Always null; never returned by the API."},
+			"reassociation_deadline":   dsComputedInt64("802.11r reassociation deadline in time units of 1.024 ms, from 1000 to 65535. Unset, OpenWrt uses 20000. Needs uapi 3.2.0 or later."),
+			"rrm_beacon_report":        dsComputedBool("Whether the 802.11k beacon report is on. Unset, it follows `ieee80211k`. True turns it on also with `ieee80211k` off. Needs uapi 4.2.0 or later."),
+			"rrm_neighbor_report":      dsComputedBool("Whether the 802.11k neighbor report is on. Unset, it follows `ieee80211k`. True turns it on also with `ieee80211k` off. Needs uapi 4.2.0 or later."),
+			"ssid":                     dsComputedString("Network name that the access point broadcasts. A list that uci holds reads as its JSON text, such as `[ \"home\", \"net\" ]`, which hostapd broadcasts."),
+			"time_advertisement":       dsComputedInt64("802.11v time advertisement in management frames: 0 off, 2 the UTC time. Unset means 0. A read gives the number that wifi-scripts reads from the stored text. wifi-scripts stops the setup of the radio for a value other than 0 and 2. Needs uapi 4.2.0 or later."),
+			"time_zone":                dsComputedString("Local time zone that the access point advertises, as a POSIX TZ string such as `CET-1CEST,M3.5.0,M10.5.0/3`. LuCI shows it with `time_advertisement` 2. uapi takes 4 to 255 bytes, the lengths that hostapd takes, so it refuses `UTC` and takes `UTC0`. Needs uapi 4.2.0 or later."),
+			"wnm_sleep_mode":           dsComputedBool("Whether 802.11v WNM sleep mode is on, a longer sleep for stations. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later."),
+			"wnm_sleep_mode_no_keys":   dsComputedBool("Whether the access point sends no group key in the answer that ends a WNM sleep, a workaround for stations that take a key reinstallation there. It matters only with `wnm_sleep_mode`. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later."),
+			"runtime":                  wirelessInterfaceRuntimeAttribute(),
 		},
 	}
 }
@@ -114,30 +140,43 @@ func (d *wirelessInterfaceDataSource) Read(ctx context.Context, req datasource.R
 	base.ETag = types.StringValue(etag)
 	m := wirelessInterfaceDSModel{
 		ID: base.ID, Managed: base.Managed, ETag: base.ETag,
-		Device:                base.Device,
-		Disabled:              base.Disabled,
-		Encryption:            base.Encryption,
-		FtOverDs:              base.FtOverDs,
-		FtPskGenerateLocal:    base.FtPskGenerateLocal,
-		HasKey:                base.HasKey,
-		HasR0kh:               base.HasR0kh,
-		HasR1kh:               base.HasR1kh,
-		Hidden:                base.Hidden,
-		Ieee80211r:            base.Ieee80211r,
-		Isolate:               base.Isolate,
-		Key:                   base.Key,
-		MobilityDomain:        base.MobilityDomain,
-		Mode:                  base.Mode,
-		Nasid:                 base.Nasid,
-		Network:               base.Network,
-		PmkR1Push:             base.PmkR1Push,
-		R0KeyLifetime:         base.R0KeyLifetime,
-		R0kh:                  types.ListNull(types.StringType),
-		R1KeyHolder:           base.R1KeyHolder,
-		R1kh:                  types.ListNull(types.StringType),
-		ReassociationDeadline: base.ReassociationDeadline,
-		Ssid:                  base.Ssid,
-		Runtime:               parseWirelessInterfaceRuntime(obj),
+		BssTransition:          base.BssTransition,
+		Device:                 base.Device,
+		Disabled:               base.Disabled,
+		Encryption:             base.Encryption,
+		FtOverDs:               base.FtOverDs,
+		FtPskGenerateLocal:     base.FtPskGenerateLocal,
+		HasKey:                 base.HasKey,
+		HasR0kh:                base.HasR0kh,
+		HasR1kh:                base.HasR1kh,
+		Hidden:                 base.Hidden,
+		Ieee80211k:             base.Ieee80211k,
+		Ieee80211r:             base.Ieee80211r,
+		Ieee80211w:             base.Ieee80211w,
+		Ieee80211wMaxTimeout:   base.Ieee80211wMaxTimeout,
+		Ieee80211wRetryTimeout: base.Ieee80211wRetryTimeout,
+		Isolate:                base.Isolate,
+		Key:                    base.Key,
+		MobilityDomain:         base.MobilityDomain,
+		Mode:                   base.Mode,
+		Nasid:                  base.Nasid,
+		Network:                base.Network,
+		Ocv:                    base.Ocv,
+		PmkR1Push:              base.PmkR1Push,
+		ProxyArp:               base.ProxyArp,
+		R0KeyLifetime:          base.R0KeyLifetime,
+		R0kh:                   types.ListNull(types.StringType),
+		R1KeyHolder:            base.R1KeyHolder,
+		R1kh:                   types.ListNull(types.StringType),
+		ReassociationDeadline:  base.ReassociationDeadline,
+		RrmBeaconReport:        base.RrmBeaconReport,
+		RrmNeighborReport:      base.RrmNeighborReport,
+		Ssid:                   base.Ssid,
+		TimeAdvertisement:      base.TimeAdvertisement,
+		TimeZone:               base.TimeZone,
+		WnmSleepMode:           base.WnmSleepMode,
+		WnmSleepModeNoKeys:     base.WnmSleepModeNoKeys,
+		Runtime:                parseWirelessInterfaceRuntime(obj),
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }

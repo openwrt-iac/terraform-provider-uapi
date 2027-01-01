@@ -2,6 +2,8 @@ package provider
 
 import (
 	"context"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -161,5 +163,25 @@ func TestListValKeepEmpty(t *testing.T) {
 				t.Errorf("got %s, want %s", got, c.want)
 			}
 		})
+	}
+}
+
+func TestClearOmittedOnCreate(t *testing.T) {
+	body := map[string]any{"queryport": float64(5353)}
+	cur := map[string]any{"queryport": float64(53), "ednspacket_max": float64(1232), "dnsforwardmax": float64(1000000), "min_cache_ttl": nil}
+	cleared := clearOmitted(body, cur, []string{"dnsforwardmax", "ednspacket_max", "min_cache_ttl", "queryport"})
+	want := map[string]any{"queryport": float64(5353), "dnsforwardmax": nil, "ednspacket_max": nil}
+	if !reflect.DeepEqual(body, want) {
+		t.Fatalf("body = %v, want %v", body, want)
+	}
+	var diags diag.Diagnostics
+	warnClearedOnCreate(cleared, cur, "dhcp dnsmasq", &diags)
+	if diags.WarningsCount() != 1 || !strings.Contains(diags[0].Detail(), "dnsforwardmax = 1000000, ednspacket_max = 1232.") {
+		t.Fatalf("diags = %v", diags)
+	}
+	diags = nil
+	warnClearedOnCreate(clearOmitted(map[string]any{}, nil, []string{"queryport"}), nil, "dhcp dnsmasq", &diags)
+	if len(diags) != 0 {
+		t.Fatalf("diags = %v, want none", diags)
 	}
 }

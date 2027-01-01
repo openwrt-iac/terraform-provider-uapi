@@ -33,10 +33,11 @@ output "active_leases6" {
 Read-Only:
 
 - `duid` (String) Client DUID (hex).
-- `expires_at` (Number) Unix epoch seconds when the lease expires; null for a lease that does not expire.
-- `hostname` (String) Hostname that the client sent, as odhcpd holds it, which is not always a valid DNS name; null when the client sent none. A control byte, the backslash and each byte that is not valid UTF-8 read as `\x` and two lowercase hex digits, so `\x5c` is a backslash.
-- `ia_type` (String) Identity Association type (IA_NA, IA_PD).
-- `iaid` (String) Identity Association ID (hex).
+- `expires_at` (Number) Unix epoch seconds when the lease expires; null for a lease that does not expire. For an address that a host registered with odhcpd, the end of the valid lifetime of that address. uapi before 4.2.0 gives the end of the longest lifetime of all addresses of the host.
+- `hostname` (String) Hostname that the client sent, as odhcpd holds it, which is not always a valid DNS name; null when the client sent none. For an address that a host registered with odhcpd, the name that odhcpd picks: the name of its static lease, the name that the host sent, the name of its DHCPv4 lease, or `dyn-` and the DUID in hex. A control byte, the backslash and each byte that is not valid UTF-8 read as `\x` and two lowercase hex digits, so `\x5c` is a backslash.
+- `ia_type` (String) Identity Association type: `IA_NA` for an address, also for an address that a host registered with odhcpd, or `IA_PD` for a delegated prefix.
+- `iaid` (String) Identity Association ID (hex). `0` for an address that a host registered with odhcpd (RFC 9686), which has none. A lease can have the id 0 too, and `self_generated` tells them apart.
 - `interface` (String) Network device that odhcpd served the lease on, as odhcpd names it (for example `br-lan`), not the uci interface.
 - `ip` (String) Assigned IPv6 address or prefix.
 - `prefix_length` (Number) Prefix length for IA_PD; null for IA_NA.
+- `self_generated` (Boolean) Whether the entry is an address that a host registered with odhcpd (RFC 9686), which odhcpd did not assign, as LuCI marks it. false for a lease. Null before uapi 4.2.0.

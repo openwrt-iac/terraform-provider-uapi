@@ -27,6 +27,7 @@ type dhcpOdhcpdModel struct {
 	ID           types.String `tfsdk:"id"`
 	Managed      types.Bool   `tfsdk:"managed"`
 	ETag         types.String `tfsdk:"etag"`
+	Leasedir     types.String `tfsdk:"leasedir"`
 	Leasefile    types.String `tfsdk:"leasefile"`
 	Leasetrigger types.String `tfsdk:"leasetrigger"`
 	Loglevel     types.Int64  `tfsdk:"loglevel"`
@@ -48,6 +49,7 @@ func (r *dhcpOdhcpdResource) Schema(_ context.Context, _ resource.SchemaRequest,
 			"id":           computedIDAttribute(),
 			"managed":      managedAttribute(),
 			"etag":         etagAttribute(),
+			"leasedir":     optionalComputedString("Directory where odhcpd of OpenWrt main writes the lease file `odhcpd.leases.<interface>` of each interface that it serves as `server`, since 2026-12-05. odhcpd makes the directory, rewrites a file at each lease change, and moves the files at a reload when the directory changes. Unset, odhcpd writes no lease file. The upgrade of odhcpd sets `/tmp/odhcpd/leases` in the section named `odhcpd` when it has none, and so does a new config. When odhcpd runs in its jail as the user `odhcpd`, the init script gives the directory to odhcpd only for an absolute path whose directories belong to root, and logs an error for another one. LuCI shows it as `Lease directory`. odhcpd of OpenWrt 25.12 ignores it and writes `leasefile`. Needs uapi 4.2.0 or later."),
 			"leasefile":    optionalComputedString("uci option leasefile."),
 			"leasetrigger": optionalComputedString("uci option leasetrigger."),
 			"loglevel":     optionalComputedInt64("uci option loglevel."),
@@ -58,6 +60,7 @@ func (r *dhcpOdhcpdResource) Schema(_ context.Context, _ resource.SchemaRequest,
 
 func (r *dhcpOdhcpdResource) body(ctx context.Context, m dhcpOdhcpdModel, diags *diagsink) map[string]any {
 	out := map[string]any{}
+	putStr(out, "leasedir", m.Leasedir)
 	putStr(out, "leasefile", m.Leasefile)
 	putStr(out, "leasetrigger", m.Leasetrigger)
 	putInt64(out, "loglevel", m.Loglevel)
@@ -68,6 +71,7 @@ func (r *dhcpOdhcpdResource) body(ctx context.Context, m dhcpOdhcpdModel, diags 
 func (r *dhcpOdhcpdResource) read(ctx context.Context, obj map[string]any, m *dhcpOdhcpdModel, diags *diagsink) {
 	m.ID = strVal(obj, "id")
 	m.Managed = boolVal(obj, "managed")
+	m.Leasedir = strVal(obj, "leasedir")
 	m.Leasefile = strVal(obj, "leasefile")
 	m.Leasetrigger = strVal(obj, "leasetrigger")
 	m.Loglevel = int64Val(obj, "loglevel")

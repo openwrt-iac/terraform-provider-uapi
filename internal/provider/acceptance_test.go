@@ -1923,8 +1923,16 @@ data "uapi_network_interface" "lan" {
 }
 
 data "uapi_dhcp_leases" "all" {}
+
+data "uapi_dhcp_leases6" "all" {}
 `,
 			Check: resource.ComposeAggregateTestCheckFunc(
+				// a lease and an address that a host registered (RFC 9686)
+				resource.TestCheckResourceAttr("data.uapi_dhcp_leases6.all", "leases.#", "2"),
+				resource.TestCheckResourceAttr("data.uapi_dhcp_leases6.all", "leases.0.self_generated", "false"),
+				resource.TestCheckResourceAttr("data.uapi_dhcp_leases6.all", "leases.1.self_generated", "true"),
+				resource.TestCheckResourceAttr("data.uapi_dhcp_leases6.all", "leases.1.iaid", "0"),
+				resource.TestCheckNoResourceAttr("data.uapi_dhcp_leases6.all", "leases.1.prefix_length"),
 				// runtime block surfaced on the data source
 				resource.TestCheckResourceAttr("data.uapi_network_interface.lan", "runtime.up", "true"),
 				resource.TestCheckResourceAttr("data.uapi_network_interface.lan", "runtime.l3_device", "br-lan"),

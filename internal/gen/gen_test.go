@@ -61,7 +61,10 @@ func goldenCases() map[string]string {
 	// v3 splits request and response. The fixture uses the same property set for
 	// both, so every field stays writable and the split is exercised without the
 	// golden output changing shape.
-	cr := buildResource(collection, fixtureProps(), fixtureProps(), []string{"name"})
+	// checkNestedClear needs the fields of `match` inline in the spec.
+	collProps := fixtureProps()
+	collProps["match"] = specProp{Type: "object", Properties: map[string]specProp{"k": {Type: "string"}, "vs": {Type: "array"}}}
+	cr := buildResource(collection, collProps, collProps, []string{"name"})
 	// A scope table switching on `name`: `off` takes neither `flag` nor `tags`.
 	// The entry that only requires a field is skipped, as uapi enforces it.
 	scoped := fixtureProps()
@@ -74,12 +77,9 @@ func goldenCases() map[string]string {
 		panic(err)
 	}
 	applyScope(&cr, conds, scoped)
-	// clear-on-omit is collection-only (the singleton guard rejects it), so the
-	// singleton fixture must not carry the clearable field.
-	singleProps := fixtureProps()
-	delete(singleProps, "clearable")
-	delete(singleProps, "clearlist")
-	sr := buildResource(singleton, singleProps, singleProps, nil)
+	// The clear-on-omit fields pin the create of a singleton: a read, a PATCH
+	// with its ETag, and a warning after the PATCH.
+	sr := buildResource(singleton, fixtureProps(), fixtureProps(), nil)
 	// A runtime data source builds its model from a zero resource model, so it
 	// takes its own branch for a write-only list.
 	withRuntime := descriptor{

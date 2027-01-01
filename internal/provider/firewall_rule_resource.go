@@ -23,29 +23,40 @@ type firewallRuleResource struct{ client *client.Client }
 func NewFirewallRuleResource() resource.Resource { return &firewallRuleResource{} }
 
 type firewallRuleModel struct {
-	ID       types.String       `tfsdk:"id"`
-	Managed  types.Bool         `tfsdk:"managed"`
-	ETag     types.String       `tfsdk:"etag"`
-	Enabled  types.Bool         `tfsdk:"enabled"`
-	Name     types.String       `tfsdk:"name"`
-	SetDscp  types.String       `tfsdk:"set_dscp"`
-	SetMark  types.String       `tfsdk:"set_mark"`
-	SetXmark types.String       `tfsdk:"set_xmark"`
-	Target   types.String       `tfsdk:"target"`
-	Match    *firewallRuleMatch `tfsdk:"match"`
+	ID         types.String       `tfsdk:"id"`
+	Managed    types.Bool         `tfsdk:"managed"`
+	ETag       types.String       `tfsdk:"etag"`
+	Enabled    types.Bool         `tfsdk:"enabled"`
+	Limit      types.String       `tfsdk:"limit"`
+	LimitBurst types.Int64        `tfsdk:"limit_burst"`
+	Log        types.String       `tfsdk:"log"`
+	LogLimit   types.String       `tfsdk:"log_limit"`
+	Name       types.String       `tfsdk:"name"`
+	SetDscp    types.String       `tfsdk:"set_dscp"`
+	SetMark    types.String       `tfsdk:"set_mark"`
+	SetXmark   types.String       `tfsdk:"set_xmark"`
+	Target     types.String       `tfsdk:"target"`
+	Match      *firewallRuleMatch `tfsdk:"match"`
 }
 
 type firewallRuleMatch struct {
-	SrcZone  types.String `tfsdk:"src_zone"`
-	DestZone types.String `tfsdk:"dest_zone"`
-	SrcIP    types.List   `tfsdk:"src_ip"`
-	SrcPort  types.List   `tfsdk:"src_port"`
-	DestIP   types.List   `tfsdk:"dest_ip"`
-	DestPort types.List   `tfsdk:"dest_port"`
-	Proto    types.List   `tfsdk:"proto"`
-	Family   types.String `tfsdk:"family"`
-	Mark     types.String `tfsdk:"mark"`
-	Dscp     types.String `tfsdk:"dscp"`
+	SrcZone   types.String `tfsdk:"src_zone"`
+	DestZone  types.String `tfsdk:"dest_zone"`
+	SrcIP     types.List   `tfsdk:"src_ip"`
+	SrcPort   types.List   `tfsdk:"src_port"`
+	DestIP    types.List   `tfsdk:"dest_ip"`
+	DestPort  types.List   `tfsdk:"dest_port"`
+	Proto     types.List   `tfsdk:"proto"`
+	Family    types.String `tfsdk:"family"`
+	Mark      types.String `tfsdk:"mark"`
+	Dscp      types.String `tfsdk:"dscp"`
+	IcmpType  types.List   `tfsdk:"icmp_type"`
+	StartDate types.String `tfsdk:"start_date"`
+	StopDate  types.String `tfsdk:"stop_date"`
+	StartTime types.String `tfsdk:"start_time"`
+	StopTime  types.String `tfsdk:"stop_time"`
+	Weekdays  types.List   `tfsdk:"weekdays"`
+	UtcTime   types.Bool   `tfsdk:"utc_time"`
 }
 
 func (r *firewallRuleResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -60,29 +71,40 @@ func (r *firewallRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 	resp.Schema = schema.Schema{
 		Description: "Firewall rule.",
 		Attributes: map[string]schema.Attribute{
-			"id":        optionalComputedIDAttribute(),
-			"managed":   managedAttribute(),
-			"etag":      etagAttribute(),
-			"enabled":   optionalComputedBoolNonNullState("Whether the rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section. The next apply then removes that value, and the attribute reads its default, unless the configuration sets it."),
-			"name":      optionalComputedString("Optional section name."),
-			"set_dscp":  optionalComputedString("DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or value 0-63 to set. Required by target DSCP."),
-			"set_mark":  optionalComputedString("fwmark to set, as a value or value/mask (decimal or `0x` hex). Target MARK requires this or `set_xmark`."),
-			"set_xmark": optionalComputedString("fwmark to set with XOR semantics, as a value or value/mask. The alternative to `set_mark` for target MARK."),
-			"target":    schema.StringAttribute{Required: true, Description: "What to do with matched traffic: `ACCEPT`, `REJECT`, `DROP`, `NOTRACK`, `MARK` or `DSCP`. A read also gives `HELPER`, which LuCI writes for a conntrack helper rule. uapi does not model the helper and refuses `HELPER` in a create and in a PUT, because a PUT removes the `set_helper` option and firewall4 skips a HELPER rule without it. The provider updates a rule with a PUT, so it can read such a rule but not update it."},
+			"id":          optionalComputedIDAttribute(),
+			"managed":     managedAttribute(),
+			"etag":        etagAttribute(),
+			"enabled":     optionalComputedBoolNonNullState("Whether the rule is active. Unset means true. A stored value that firewall4 cannot parse, such as `YES` or a list, reads null, and firewall4 skips the section. The next apply then removes that value, and the attribute reads its default, unless the configuration sets it."),
+			"limit":       optionalString("How many packets this rule matches at most: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. A leading `!` matches only the packets above the rate. The packets that it does not match go on to the next rules. Needs uapi 4.2.0 or later. Removing the field from the configuration removes the rate from the router. OpenWrt sets one on its rules Allow-ICMPv6-Input and Allow-ICMPv6-Forward, so a configuration that manages one of them must set it to keep it."),
+			"limit_burst": optionalInt64("How many packets above `limit` match in a burst. Unset or 0, nft applies 5. It has no effect without `limit`. A read gives the number as firewall4 parses it, so `0x10` reads 16. A stored value that is no integer reads null. Needs uapi 4.2.0 or later."),
+			"log":         optionalString("Whether to log the packets that this rule matches, or the prefix of the log. `1`, `on`, `true` or `yes` log with the name of the rule as the prefix, and LuCI writes `1`. `0`, `off`, `false` or `no` do not log. A rule of target `REJECT` or `DROP` with such a value also keeps its packets out of the log of the zone, which firewall4 before 2026-12-29 does not do. Any other value is the prefix itself, of at most 127 bytes, without a `$` that is not before a digit. uapi refuses another prefix, because nft refuses the whole ruleset with it. A stored list reads null, and firewall4 then skips the section. Needs uapi 4.2.0 or later."),
+			"log_limit":   optionalString("The most log messages of this rule: a rate with an optional unit of second, minute, hour or day, such as `10/minute`. A rate without a unit is per second. A stored list reads null, and firewall4 then skips the section. Unset, firewall4 applies the `log_limit` of the zone. It has no effect without `log`. Needs uapi 4.2.0 or later."),
+			"name":        optionalComputedString("Optional section name."),
+			"set_dscp":    optionalComputedString("DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or value 0-63 to set. Required by target DSCP."),
+			"set_mark":    optionalComputedString("fwmark to set, as a value or value/mask (decimal or `0x` hex). Target MARK requires this or `set_xmark`."),
+			"set_xmark":   optionalComputedString("fwmark to set with XOR semantics, as a value or value/mask. The alternative to `set_mark` for target MARK."),
+			"target":      schema.StringAttribute{Required: true, Description: "What to do with matched traffic: `ACCEPT`, `REJECT`, `DROP`, `NOTRACK`, `MARK` or `DSCP`. A read also gives `HELPER`, which LuCI writes for a conntrack helper rule. uapi does not model the helper and refuses `HELPER` in a create and in a PUT, because a PUT removes the `set_helper` option and firewall4 skips a HELPER rule without it. The provider updates a rule with a PUT, so it can read such a rule but not update it."},
 			"match": schema.SingleNestedAttribute{
 				Required:    true,
 				Description: "Match conditions.",
 				Attributes: map[string]schema.Attribute{
-					"src_zone":  optionalComputedString("Source firewall zone name. An output-chain rule has none. Target NOTRACK requires a real zone name here (not the `*` wildcard)."),
-					"dest_zone": optionalComputedString("Destination firewall zone name."),
-					"src_ip":    optionalComputedStringList("Source IP addresses or CIDRs."),
-					"src_port":  optionalComputedStringList("Source ports."),
-					"dest_ip":   optionalComputedStringList("Destination IP addresses or CIDRs."),
-					"dest_port": optionalComputedStringList("Destination ports."),
-					"proto":     optionalComputedStringList("Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those."),
-					"family":    optionalComputedString("Address family: any, ipv4, or ipv6."),
-					"mark":      optionalComputedString("Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it."),
-					"dscp":      optionalComputedString("Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. A `!` prefix negates it."),
+					"src_zone":   optionalComputedString("Source firewall zone name. An output-chain rule has none. Target NOTRACK requires a real zone name here (not the `*` wildcard)."),
+					"dest_zone":  optionalComputedString("Destination firewall zone name."),
+					"src_ip":     optionalComputedStringList("Source IP addresses or CIDRs."),
+					"src_port":   optionalComputedStringList("Source ports."),
+					"dest_ip":    optionalComputedStringList("Destination IP addresses or CIDRs."),
+					"dest_port":  optionalComputedStringList("Destination ports."),
+					"proto":      optionalComputedStringList("Protocols to match, by name or number (`tcp`, `udp`, `gre`, `sctp`, `47`) or a wildcard (`all`, `any`, `tcpudp`). Every protocol must be tcp or udp when a port is matched, because firewall4 keeps a port match only on those."),
+					"family":     optionalComputedString("Address family: any, ipv4, or ipv6."),
+					"mark":       optionalComputedString("Match an fwmark as a value or value/mask, decimal or `0x` hex. A `!` prefix negates it."),
+					"dscp":       optionalComputedString("Match a DSCP class (`CS0` to `CS7`, `BE`, `LE`, `AF11` to `AF43`, `EF`, case-insensitive) or a value 0-63. A `!` prefix negates it."),
+					"icmp_type":  optionalComputedStringList("ICMP types to match, by the names of firewall4, such as `echo-request`, or by number, as type or type/code, such as `130/0`. A name that only ICMP or only ICMPv6 has matches in that family alone. `any` matches only the type 255. It needs `icmp` or `icmpv6` in `proto`, because firewall4 ignores it on another protocol and matches the whole protocol. The list must hold a type of each family that the rule matches, for the same reason. These families come from `family`, from the addresses or from the zones, and `icmpv6` always matches IPv6. Unset matches every type. OpenWrt sets it on its own rules, such as Allow-Ping. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the types on the router. Set it to `[]` to match every type."),
+					"start_date": optionalString("Match from this moment on: a date as YYYY-MM-DD, from 1970 to 2038, or a date and a time as YYYY-MM-DDThh:mm:ss. The parts at the end are optional, and a missing one counts as the first month or day, or as 0. Needs uapi 4.2.0 or later."),
+					"stop_date":  optionalString("Match up to this moment, in the form of `start_date`. It must not be before `start_date`. Needs uapi 4.2.0 or later."),
+					"start_time": optionalString("Match each day from this time on, as hh:mm:ss, where the minutes and the seconds are optional. Needs uapi 4.2.0 or later."),
+					"stop_time":  optionalString("Match each day up to this time, in the form of `start_time`. When it is before `start_time`, the match runs over midnight. Needs uapi 4.2.0 or later."),
+					"weekdays":   optionalComputedStringList("Days on which to match: `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat` or `Sun`. Unset matches every day. A stored negated value, such as `! Sat Sun`, reads as the days that it leaves. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the days on the router. Set it to `[]` to match every day."),
+					"utc_time":   optionalComputedBoolNonNullState("Whether firewall4 reads the dates and times above as UTC, and not as the local time of the router. The weekdays stay in local time. Unset means false. firewall4 before 2026-12-29 ignores it. Needs uapi 4.2.0 or later."),
 				},
 			},
 		},
@@ -95,6 +117,10 @@ func (r *firewallRuleResource) body(ctx context.Context, m firewallRuleModel, di
 		putStr(out, "id", m.ID)
 	}
 	putBool(out, "enabled", m.Enabled)
+	putStr(out, "limit", m.Limit)
+	putInt64(out, "limit_burst", m.LimitBurst)
+	putStr(out, "log", m.Log)
+	putStr(out, "log_limit", m.LogLimit)
 	putStr(out, "name", m.Name)
 	putStr(out, "set_dscp", m.SetDscp)
 	putStr(out, "set_mark", m.SetMark)
@@ -112,6 +138,13 @@ func (r *firewallRuleResource) body(ctx context.Context, m firewallRuleModel, di
 		putStr(match, "family", m.Match.Family)
 		putStr(match, "mark", m.Match.Mark)
 		putStr(match, "dscp", m.Match.Dscp)
+		putList(ctx, match, "icmp_type", m.Match.IcmpType, diags.d)
+		putStr(match, "start_date", m.Match.StartDate)
+		putStr(match, "stop_date", m.Match.StopDate)
+		putStr(match, "start_time", m.Match.StartTime)
+		putStr(match, "stop_time", m.Match.StopTime)
+		putList(ctx, match, "weekdays", m.Match.Weekdays, diags.d)
+		putBool(match, "utc_time", m.Match.UtcTime)
 	}
 	out["match"] = match
 	return out
@@ -121,6 +154,10 @@ func (r *firewallRuleResource) read(ctx context.Context, obj map[string]any, m *
 	m.ID = strVal(obj, "id")
 	m.Managed = boolVal(obj, "managed")
 	m.Enabled = boolVal(obj, "enabled")
+	m.Limit = strVal(obj, "limit")
+	m.LimitBurst = int64Val(obj, "limit_burst")
+	m.Log = strVal(obj, "log")
+	m.LogLimit = strVal(obj, "log_limit")
 	m.Name = strVal(obj, "name")
 	m.SetDscp = strVal(obj, "set_dscp")
 	m.SetMark = strVal(obj, "set_mark")
@@ -144,6 +181,13 @@ func (r *firewallRuleResource) read(ctx context.Context, obj map[string]any, m *
 	nm.Family = strVal(nested, "family")
 	nm.Mark = strVal(nested, "mark")
 	nm.Dscp = strVal(nested, "dscp")
+	nm.IcmpType = diags.list(listValKeepEmpty(ctx, nested, "icmp_type", nm.IcmpType))
+	nm.StartDate = strVal(nested, "start_date")
+	nm.StopDate = strVal(nested, "stop_date")
+	nm.StartTime = strVal(nested, "start_time")
+	nm.StopTime = strVal(nested, "stop_time")
+	nm.Weekdays = diags.list(listValKeepEmpty(ctx, nested, "weekdays", nm.Weekdays))
+	nm.UtcTime = boolVal(nested, "utc_time")
 	m.Match = nm
 }
 

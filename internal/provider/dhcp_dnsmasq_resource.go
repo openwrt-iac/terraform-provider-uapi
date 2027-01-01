@@ -27,23 +27,44 @@ type dhcpDnsmasqModel struct {
 	ID               types.String `tfsdk:"id"`
 	Managed          types.Bool   `tfsdk:"managed"`
 	ETag             types.String `tfsdk:"etag"`
+	Addnhosts        types.List   `tfsdk:"addnhosts"`
 	Address          types.List   `tfsdk:"address"`
+	Allservers       types.Bool   `tfsdk:"allservers"`
 	Authoritative    types.Bool   `tfsdk:"authoritative"`
+	Bogusnxdomain    types.List   `tfsdk:"bogusnxdomain"`
 	Boguspriv        types.Bool   `tfsdk:"boguspriv"`
 	Cachesize        types.Int64  `tfsdk:"cachesize"`
+	Dnsforwardmax    types.Int64  `tfsdk:"dnsforwardmax"`
 	Domain           types.String `tfsdk:"domain"`
 	Domainneeded     types.Bool   `tfsdk:"domainneeded"`
+	EdnspacketMax    types.Int64  `tfsdk:"ednspacket_max"`
 	Expandhosts      types.Bool   `tfsdk:"expandhosts"`
+	FilterA          types.Bool   `tfsdk:"filter_a"`
+	FilterAaaa       types.Bool   `tfsdk:"filter_aaaa"`
 	Filterwin2k      types.Bool   `tfsdk:"filterwin2k"`
+	Interface        types.List   `tfsdk:"interface"`
 	Leasefile        types.String `tfsdk:"leasefile"`
+	ListenAddress    types.List   `tfsdk:"listen_address"`
 	Local            types.String `tfsdk:"local"`
+	LocaliseQueries  types.Bool   `tfsdk:"localise_queries"`
+	Localservice     types.Bool   `tfsdk:"localservice"`
+	Logqueries       types.Bool   `tfsdk:"logqueries"`
+	MaxCacheTtl      types.Int64  `tfsdk:"max_cache_ttl"`
+	MinCacheTtl      types.Int64  `tfsdk:"min_cache_ttl"`
+	Nohosts          types.Bool   `tfsdk:"nohosts"`
+	Nonegcache       types.Bool   `tfsdk:"nonegcache"`
 	Nonwildcard      types.Bool   `tfsdk:"nonwildcard"`
 	Noresolv         types.Bool   `tfsdk:"noresolv"`
+	Notinterface     types.List   `tfsdk:"notinterface"`
 	Port             types.Int64  `tfsdk:"port"`
+	Queryport        types.Int64  `tfsdk:"queryport"`
 	Readethers       types.Bool   `tfsdk:"readethers"`
+	RebindDomain     types.List   `tfsdk:"rebind_domain"`
+	RebindLocalhost  types.Bool   `tfsdk:"rebind_localhost"`
 	RebindProtection types.Bool   `tfsdk:"rebind_protection"`
 	Resolvfile       types.String `tfsdk:"resolvfile"`
 	Server           types.List   `tfsdk:"server"`
+	Strictorder      types.Bool   `tfsdk:"strictorder"`
 }
 
 func (r *dhcpDnsmasqResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -61,70 +82,135 @@ func (r *dhcpDnsmasqResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"id":                computedIDAttribute(),
 			"managed":           managedAttribute(),
 			"etag":              etagAttribute(),
+			"addnhosts":         optionalComputedStringList("Paths of more hosts files, or of directories of them, that dnsmasq reads and answers from. The jail of dnsmasq gets each path read-only. dnsmasq.init splits a path at whitespace and expands `*`, `?` and `[` for the jail, so uapi refuses them. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
 			"address":           optionalComputedStringList("Fixed DNS answers, one per entry, each a dnsmasq `address`, such as `/example.lan/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option address`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place."),
+			"allservers":        optionalComputedBool("Whether dnsmasq sends each query to all upstream servers, and answers with the first reply. Unset means false. Needs uapi 4.2.0 or later."),
 			"authoritative":     optionalComputedBool("uci option authoritative."),
+			"bogusnxdomain":     optionalComputedStringList("Addresses, each with an optional prefix length, that turn an upstream answer that holds one into a name that does not exist. dnsmasq does not start with an entry that is no address, so uapi refuses it. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
 			"boguspriv":         optionalComputedBool("uci option boguspriv."),
 			"cachesize":         optionalComputedInt64("uci option cachesize."),
+			"dnsforwardmax":     optionalInt64("DNS queries that can wait for an upstream server at the same time. Unset, dnsmasq takes 150. With 0, dnsmasq refuses every query that it forwards. Needs uapi 4.2.0 or later."),
 			"domain":            optionalComputedString("uci option domain."),
 			"domainneeded":      optionalComputedBool("uci option domainneeded."),
+			"ednspacket_max":    optionalInt64("Largest EDNS UDP packet in bytes that dnsmasq takes and announces. Unset, dnsmasq takes 1232, and it takes a value below 512 as 512. dnsmasq keeps only the low 16 bits of a stored value above 65535. Needs uapi 4.2.0 or later. The stock configuration of OpenWrt sets 1232. The first apply removes a value that the configuration does not set, and warns about it."),
 			"expandhosts":       optionalComputedBool("uci option expandhosts."),
+			"filter_a":          optionalComputedBool("Whether dnsmasq removes the IPv4 addresses (A) from the answers. A client without IPv6 then reaches no name. Unset means false. Needs uapi 4.2.0 or later."),
+			"filter_aaaa":       optionalComputedBool("Whether dnsmasq removes the IPv6 addresses (AAAA) from the answers. With `filter_a` too, no answer holds an address. Unset means false. Needs uapi 4.2.0 or later."),
 			"filterwin2k":       optionalComputedBool("uci option filterwin2k."),
+			"interface":         optionalComputedStringList("The only interfaces on which dnsmasq answers DNS and DHCP, besides loopback, each a network interface id or a device name, where a final `*` matches any ending. Unset, dnsmasq answers on all. A list without `lan` leaves the LAN without DNS and DHCP, and so does a list that holds only names that do not exist. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
 			"leasefile":         optionalComputedString("uci option leasefile."),
+			"listen_address":    optionalComputedStringList("The only addresses on which dnsmasq answers DNS and DHCP, besides the interfaces of `interface`. A list without the LAN address of the router leaves the LAN without DNS and DHCP, and without `127.0.0.1` the router itself has none, unless `interface` holds an entry. dnsmasq does not start with an entry that is no address, so uapi refuses it. An IPv6 address takes no `%` zone. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
 			"local":             optionalComputedString("uci option local."),
+			"localise_queries":  optionalComputedBool("Whether dnsmasq answers, for a name of a hosts file with several IPv4 addresses, only the ones in the subnet of the interface that the query came in on, if there is one. Unset means false. The stock config sets it. Needs uapi 4.2.0 or later."),
+			"localservice":      optionalComputedBool("Whether dnsmasq answers only DNS clients whose address is in a subnet of the router. Unset means false. The stock config sets it. dnsmasq ignores it when `interface`, `notinterface` or `listen_address` holds an entry. Needs uapi 4.2.0 or later."),
+			"logqueries":        optionalComputedBool("Whether dnsmasq writes each DNS query to syslog, with the address of the client. The log then holds the names that each client looks up, and older lines leave it sooner. Unset means false. Needs uapi 4.2.0 or later."),
+			"max_cache_ttl":     optionalInt64("Seconds that dnsmasq keeps an answer in its cache at most. 0 or unset sets no limit. Needs uapi 4.2.0 or later."),
+			"min_cache_ttl":     optionalInt64("Seconds that dnsmasq keeps an answer in its cache at least, for an answer with a shorter TTL. dnsmasq takes a value above 3600 as 3600, and it wins over `max_cache_ttl`. 0 or unset keeps the TTL. Needs uapi 4.2.0 or later."),
+			"nohosts":           optionalComputedBool("Whether dnsmasq does not read `/etc/hosts`. It still reads the hosts files of `addnhosts` and of dnsmasq.init. Unset means false. Needs uapi 4.2.0 or later."),
+			"nonegcache":        optionalComputedBool("Whether dnsmasq does not cache negative answers, such as for a name that does not exist. Unset means false. Needs uapi 4.2.0 or later."),
 			"nonwildcard":       optionalComputedBool("uci option nonwildcard."),
 			"noresolv":          optionalComputedBool("uci option noresolv."),
+			"notinterface":      optionalComputedStringList("Interfaces on which dnsmasq answers neither DNS nor DHCP, each a network interface id or a device name, where a final `*` matches any ending. It wins over `interface`. An entry `lan` leaves the LAN without DNS and DHCP, and `loopback` leaves the router itself without dnsmasq. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
 			"port":              optionalComputedInt64("uci option port."),
+			"queryport":         optionalInt64("Source port of every query to an upstream server. Unset, dnsmasq takes a random port for each, which protects against forged answers. 0 takes one port that the system chooses, without that protection. It must differ from the DNS port of dnsmasq, 53 when the uci option `port` is unset, because dnsmasq otherwise forwards no query. Needs uapi 4.2.0 or later."),
 			"readethers":        optionalComputedBool("uci option readethers."),
+			"rebind_domain":     optionalComputedStringList("Domains whose upstream answers can hold a private address, each a dnsmasq `rebind-domain-ok`: a name such as `example.lan`, or several as `/a.lan/b.lan/`. A name covers its subdomains. dnsmasq.init reads it only while `rebind_protection` is true. uapi refuses a name of more than 253 characters, with a label of more than 63 characters or with a character outside ASCII, because dnsmasq crashes on the next query with it. Write such a name in its `xn--` form. dnsmasq.init passes only the entries of a list, so a stored option reads null. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
+			"rebind_localhost":  optionalComputedBool("Whether an upstream answer in 127.0.0.0/8 or ::1 passes the rebind protection, as a DNS blocklist service (RBL) needs. Unset means false. The stock config sets it. dnsmasq.init reads it only while `rebind_protection` is true. Needs uapi 4.2.0 or later."),
 			"rebind_protection": optionalComputedBool("uci option rebind_protection."),
 			"resolvfile":        optionalComputedString("uci option resolvfile."),
 			"server":            optionalComputedStringList("Upstream DNS servers, one per entry, each a dnsmasq `server`, such as `10.128.2.1` or `/example.com/192.0.2.1`. From uapi 3.3.0, a read gives what dnsmasq gets: dnsmasq.init passes only the entries of a list, so a stored scalar `option server`, which dnsmasq ignores, reads as null, and a write that sends a list stores the list in its place."),
+			"strictorder":       optionalComputedBool("Whether dnsmasq asks the upstream servers in the order in which the resolv file lists them, and not first the ones that answered last. Unset means false. Needs uapi 4.2.0 or later."),
 		},
 	}
 }
 
 func (r *dhcpDnsmasqResource) body(ctx context.Context, m dhcpDnsmasqModel, diags *diagsink) map[string]any {
 	out := map[string]any{}
+	putList(ctx, out, "addnhosts", m.Addnhosts, diags.d)
 	putList(ctx, out, "address", m.Address, diags.d)
+	putBool(out, "allservers", m.Allservers)
 	putBool(out, "authoritative", m.Authoritative)
+	putList(ctx, out, "bogusnxdomain", m.Bogusnxdomain, diags.d)
 	putBool(out, "boguspriv", m.Boguspriv)
 	putInt64(out, "cachesize", m.Cachesize)
+	putInt64(out, "dnsforwardmax", m.Dnsforwardmax)
 	putStr(out, "domain", m.Domain)
 	putBool(out, "domainneeded", m.Domainneeded)
+	putInt64(out, "ednspacket_max", m.EdnspacketMax)
 	putBool(out, "expandhosts", m.Expandhosts)
+	putBool(out, "filter_a", m.FilterA)
+	putBool(out, "filter_aaaa", m.FilterAaaa)
 	putBool(out, "filterwin2k", m.Filterwin2k)
+	putList(ctx, out, "interface", m.Interface, diags.d)
 	putStr(out, "leasefile", m.Leasefile)
+	putList(ctx, out, "listen_address", m.ListenAddress, diags.d)
 	putStr(out, "local", m.Local)
+	putBool(out, "localise_queries", m.LocaliseQueries)
+	putBool(out, "localservice", m.Localservice)
+	putBool(out, "logqueries", m.Logqueries)
+	putInt64(out, "max_cache_ttl", m.MaxCacheTtl)
+	putInt64(out, "min_cache_ttl", m.MinCacheTtl)
+	putBool(out, "nohosts", m.Nohosts)
+	putBool(out, "nonegcache", m.Nonegcache)
 	putBool(out, "nonwildcard", m.Nonwildcard)
 	putBool(out, "noresolv", m.Noresolv)
+	putList(ctx, out, "notinterface", m.Notinterface, diags.d)
 	putInt64(out, "port", m.Port)
+	putInt64(out, "queryport", m.Queryport)
 	putBool(out, "readethers", m.Readethers)
+	putList(ctx, out, "rebind_domain", m.RebindDomain, diags.d)
+	putBool(out, "rebind_localhost", m.RebindLocalhost)
 	putBool(out, "rebind_protection", m.RebindProtection)
 	putStr(out, "resolvfile", m.Resolvfile)
 	putList(ctx, out, "server", m.Server, diags.d)
+	putBool(out, "strictorder", m.Strictorder)
 	return out
 }
 
 func (r *dhcpDnsmasqResource) read(ctx context.Context, obj map[string]any, m *dhcpDnsmasqModel, diags *diagsink) {
 	m.ID = strVal(obj, "id")
 	m.Managed = boolVal(obj, "managed")
+	m.Addnhosts = diags.list(listValKeepEmpty(ctx, obj, "addnhosts", m.Addnhosts))
 	m.Address = diags.list(listValKeepEmpty(ctx, obj, "address", m.Address))
+	m.Allservers = boolVal(obj, "allservers")
 	m.Authoritative = boolVal(obj, "authoritative")
+	m.Bogusnxdomain = diags.list(listValKeepEmpty(ctx, obj, "bogusnxdomain", m.Bogusnxdomain))
 	m.Boguspriv = boolVal(obj, "boguspriv")
 	m.Cachesize = int64Val(obj, "cachesize")
+	m.Dnsforwardmax = int64Val(obj, "dnsforwardmax")
 	m.Domain = strVal(obj, "domain")
 	m.Domainneeded = boolVal(obj, "domainneeded")
+	m.EdnspacketMax = int64Val(obj, "ednspacket_max")
 	m.Expandhosts = boolVal(obj, "expandhosts")
+	m.FilterA = boolVal(obj, "filter_a")
+	m.FilterAaaa = boolVal(obj, "filter_aaaa")
 	m.Filterwin2k = boolVal(obj, "filterwin2k")
+	m.Interface = diags.list(listValKeepEmpty(ctx, obj, "interface", m.Interface))
 	m.Leasefile = strVal(obj, "leasefile")
+	m.ListenAddress = diags.list(listValKeepEmpty(ctx, obj, "listen_address", m.ListenAddress))
 	m.Local = strVal(obj, "local")
+	m.LocaliseQueries = boolVal(obj, "localise_queries")
+	m.Localservice = boolVal(obj, "localservice")
+	m.Logqueries = boolVal(obj, "logqueries")
+	m.MaxCacheTtl = int64Val(obj, "max_cache_ttl")
+	m.MinCacheTtl = int64Val(obj, "min_cache_ttl")
+	m.Nohosts = boolVal(obj, "nohosts")
+	m.Nonegcache = boolVal(obj, "nonegcache")
 	m.Nonwildcard = boolVal(obj, "nonwildcard")
 	m.Noresolv = boolVal(obj, "noresolv")
+	m.Notinterface = diags.list(listValKeepEmpty(ctx, obj, "notinterface", m.Notinterface))
 	m.Port = int64Val(obj, "port")
+	m.Queryport = int64Val(obj, "queryport")
 	m.Readethers = boolVal(obj, "readethers")
+	m.RebindDomain = diags.list(listValKeepEmpty(ctx, obj, "rebind_domain", m.RebindDomain))
+	m.RebindLocalhost = boolVal(obj, "rebind_localhost")
 	m.RebindProtection = boolVal(obj, "rebind_protection")
 	m.Resolvfile = strVal(obj, "resolvfile")
 	m.Server = diags.list(listValKeepEmpty(ctx, obj, "server", m.Server))
+	m.Strictorder = boolVal(obj, "strictorder")
 }
+
+var dhcpDnsmasqClearKeys = []string{"dnsforwardmax", "ednspacket_max", "max_cache_ttl", "min_cache_ttl", "queryport"}
 
 func (r *dhcpDnsmasqResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan dhcpDnsmasqModel
@@ -138,11 +224,18 @@ func (r *dhcpDnsmasqResource) Create(ctx context.Context, req resource.CreateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	obj, etag, err := r.client.Patch(ctx, dhcpDnsmasqPath, body, "")
+	cur, curETag, _, err := r.client.GetObject(ctx, dhcpDnsmasqPath)
 	if err != nil {
 		writeErr(&resp.Diagnostics, "configuring", "dnsmasq settings", err)
 		return
 	}
+	cleared := clearOmitted(body, cur, dhcpDnsmasqClearKeys)
+	obj, etag, err := r.client.Patch(ctx, dhcpDnsmasqPath, body, curETag)
+	if err != nil {
+		writeErr(&resp.Diagnostics, "configuring", "dnsmasq settings", err)
+		return
+	}
+	warnClearedOnCreate(cleared, cur, "dnsmasq settings", &resp.Diagnostics)
 	r.read(ctx, obj, &plan, ds)
 	plan.ETag = types.StringValue(etag)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -182,6 +275,7 @@ func (r *dhcpDnsmasqResource) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	clearOmitted(body, r.body(ctx, state, ds), dhcpDnsmasqClearKeys)
 	obj, etag, err := r.client.Patch(ctx, dhcpDnsmasqPath, body, state.ETag.ValueString())
 	if err != nil {
 		writeErr(&resp.Diagnostics, "updating", "dnsmasq settings", err)

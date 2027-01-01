@@ -23,24 +23,44 @@ type dhcpServerResource struct{ client *client.Client }
 func NewDhcpServerResource() resource.Resource { return &dhcpServerResource{} }
 
 type dhcpServerModel struct {
-	ID          types.String `tfsdk:"id"`
-	Managed     types.Bool   `tfsdk:"managed"`
-	ETag        types.String `tfsdk:"etag"`
-	DhcpOption  types.List   `tfsdk:"dhcp_option"`
-	Dhcpv4      types.String `tfsdk:"dhcpv4"`
-	Dhcpv6      types.String `tfsdk:"dhcpv6"`
-	Domain      types.String `tfsdk:"domain"`
-	Dynamicdhcp types.Bool   `tfsdk:"dynamicdhcp"`
-	Force       types.Bool   `tfsdk:"force"`
-	Ignore      types.Bool   `tfsdk:"ignore"`
-	Interface   types.String `tfsdk:"interface"`
-	Leasetime   types.String `tfsdk:"leasetime"`
-	Limit       types.Int64  `tfsdk:"limit"`
-	Ra          types.String `tfsdk:"ra"`
-	RaDefault   types.Int64  `tfsdk:"ra_default"`
-	RaFlags     types.List   `tfsdk:"ra_flags"`
-	RaSlaac     types.Bool   `tfsdk:"ra_slaac"`
-	Start       types.Int64  `tfsdk:"start"`
+	ID                   types.String `tfsdk:"id"`
+	Managed              types.Bool   `tfsdk:"managed"`
+	ETag                 types.String `tfsdk:"etag"`
+	DhcpOption           types.List   `tfsdk:"dhcp_option"`
+	Dhcpv4               types.String `tfsdk:"dhcpv4"`
+	Dhcpv6               types.String `tfsdk:"dhcpv6"`
+	Dhcpv6Pd             types.Bool   `tfsdk:"dhcpv6_pd"`
+	Dhcpv6PdMinLen       types.Int64  `tfsdk:"dhcpv6_pd_min_len"`
+	Dnr                  types.List   `tfsdk:"dnr"`
+	DnsService           types.Bool   `tfsdk:"dns_service"`
+	Domain               types.String `tfsdk:"domain"`
+	Dynamicdhcp          types.Bool   `tfsdk:"dynamicdhcp"`
+	Force                types.Bool   `tfsdk:"force"`
+	Ignore               types.Bool   `tfsdk:"ignore"`
+	Interface            types.String `tfsdk:"interface"`
+	Ipv6OnlyPreferred    types.Int64  `tfsdk:"ipv6_only_preferred"`
+	Leasetime            types.String `tfsdk:"leasetime"`
+	Limit                types.Int64  `tfsdk:"limit"`
+	Master               types.Bool   `tfsdk:"master"`
+	MaxPreferredLifetime types.String `tfsdk:"max_preferred_lifetime"`
+	MaxValidLifetime     types.String `tfsdk:"max_valid_lifetime"`
+	NdproxyRouting       types.Bool   `tfsdk:"ndproxy_routing"`
+	NdproxySlave         types.Bool   `tfsdk:"ndproxy_slave"`
+	Ntp                  types.List   `tfsdk:"ntp"`
+	Ra                   types.String `tfsdk:"ra"`
+	RaDefault            types.Int64  `tfsdk:"ra_default"`
+	RaFlags              types.List   `tfsdk:"ra_flags"`
+	RaHoplimit           types.Int64  `tfsdk:"ra_hoplimit"`
+	RaLifetime           types.Int64  `tfsdk:"ra_lifetime"`
+	RaMaxinterval        types.Int64  `tfsdk:"ra_maxinterval"`
+	RaMininterval        types.Int64  `tfsdk:"ra_mininterval"`
+	RaMtu                types.Int64  `tfsdk:"ra_mtu"`
+	RaPref64             types.String `tfsdk:"ra_pref64"`
+	RaPreference         types.String `tfsdk:"ra_preference"`
+	RaReachabletime      types.Int64  `tfsdk:"ra_reachabletime"`
+	RaRetranstime        types.Int64  `tfsdk:"ra_retranstime"`
+	RaSlaac              types.Bool   `tfsdk:"ra_slaac"`
+	Start                types.Int64  `tfsdk:"start"`
 }
 
 func (r *dhcpServerResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -55,24 +75,44 @@ func (r *dhcpServerResource) Schema(_ context.Context, _ resource.SchemaRequest,
 	resp.Schema = schema.Schema{
 		Description: "Dhcp server.",
 		Attributes: map[string]schema.Attribute{
-			"id":          optionalComputedIDAttribute(),
-			"managed":     managedAttribute(),
-			"etag":        etagAttribute(),
-			"dhcp_option": optionalComputedStringList("DHCP options that dnsmasq sends, one per entry, such as `6,192.168.1.1`. dnsmasq.init passes each list entry whole, and dnsmasq reads it as one option. From uapi 3.2.0, an option that holds several words reads as one entry per word, as dnsmasq.init splits it. uapi 3.2.0 also refuses an entry in which an address is followed by whitespace and another option, such as `3,10.0.0.1 6,10.0.0.1`. A space in a text option, such as `15,my domain`, is valid."),
-			"dhcpv4":      optionalComputedString("DHCPv4 service on this interface: `server`, `disabled`, `relay` or `hybrid`. dnsmasq serves on every value but `disabled`, and takes an unset value as `disabled`. odhcpd has no DHCPv4 relay and serves on every value but `disabled` too, but only when `dhcp/odhcpd` sets `maindhcp`, and it takes an unset option as `disabled`. LuCI offers only `server` and `disabled`, and its DHCP setup writes `server`. odhcpd.defaults writes it into the stock `lan`. Reads null when unset. Needs uapi 3.3.0 or later. To serve DHCPv4 with dnsmasq, set `server`."),
-			"dhcpv6":      optionalComputedString("uci option dhcpv6."),
-			"domain":      optionalComputedString("uci option domain."),
-			"dynamicdhcp": optionalComputedBool("uci option dynamicdhcp."),
-			"force":       optionalComputedBool("uci option force."),
-			"ignore":      optionalComputedBool("uci option ignore."),
-			"interface":   schema.StringAttribute{Required: true, Description: "Network interface this entry applies to."},
-			"leasetime":   optionalComputedString("uci option leasetime."),
-			"limit":       optionalComputedInt64("uci option limit."),
-			"ra":          optionalComputedString("uci option ra."),
-			"ra_default":  optionalComputedInt64("uci option ra_default."),
-			"ra_flags":    optionalComputedStringList("Flags of the router advertisements: `managed-config` (clients ask for a DHCPv6 address), `other-config`, `home-agent`, or `none`, which LuCI writes when no flag is selected. The stock `lan` carries `managed-config` and `other-config`, and a PUT that left the field out removed them, so clients that follow the managed flag stopped asking DHCPv6. Unset reads null, which odhcpd takes as `other-config` only, and `none` sets no flag. Needs uapi 3.3.0 or later."),
-			"ra_slaac":    optionalComputedBool("Whether the router advertisements offer SLAAC addressing. odhcpd.defaults writes it into the stock `lan`, and a PUT that left the field out removed it. Reads true when unset, as odhcpd takes unset. odhcpd reads only `1`, `true`, `0` and `false`, and takes true for any other stored value. Needs uapi 3.3.0 or later."),
-			"start":       optionalComputedInt64("uci option start."),
+			"id":                     optionalComputedIDAttribute(),
+			"managed":                managedAttribute(),
+			"etag":                   etagAttribute(),
+			"dhcp_option":            optionalComputedStringList("DHCP options that dnsmasq sends, one per entry, such as `6,192.168.1.1`. dnsmasq.init passes each list entry whole, and dnsmasq reads it as one option. From uapi 3.2.0, an option that holds several words reads as one entry per word, as dnsmasq.init splits it. uapi 3.2.0 also refuses an entry in which an address is followed by whitespace and another option, such as `3,10.0.0.1 6,10.0.0.1`. A space in a text option, such as `15,my domain`, is valid."),
+			"dhcpv4":                 optionalComputedString("DHCPv4 service on this interface: `server`, `disabled`, `relay` or `hybrid`. dnsmasq serves on every value but `disabled`, and takes an unset value as `disabled`. odhcpd has no DHCPv4 relay and serves on every value but `disabled` too, but only when `dhcp/odhcpd` sets `maindhcp`, and it takes an unset option as `disabled`. LuCI offers only `server` and `disabled`, and its DHCP setup writes `server`. odhcpd.defaults writes it into the stock `lan`. Reads null when unset. Needs uapi 3.3.0 or later. To serve DHCPv4 with dnsmasq, set `server`."),
+			"dhcpv6":                 optionalComputedString("uci option dhcpv6."),
+			"dhcpv6_pd":              optionalComputedBool("Whether the DHCPv6 server of odhcpd delegates prefixes to clients. Unset means true. A stored value other than `1`, `true`, `0` or `false` reads as the default, as odhcpd takes it. Needs uapi 4.2.0 or later."),
+			"dhcpv6_pd_min_len":      optionalInt64("Shortest prefix length, so the largest prefix, that odhcpd delegates to a client. A client that asks for a shorter length gets this one. Unset gives 62. 0 sets no limit. LuCI takes 1 to 64. Needs uapi 4.2.0 or later."),
+			"dnr":                    optionalComputedStringList("Encrypted DNS servers that odhcpd announces over RA, DHCPv6 and, when it serves it, DHCPv4 (RFC 9463). Each entry is `<priority> <domain name> [<address>,<address> [<parameter>=<value> ...]]`, such as `100 dns.example.com 2001:db8::53,192.0.2.53 alpn=doq port=853`. The priority is 1 to 65535. `_lifetime=<seconds>` sets the lifetime of the server. odhcpd logs an error for an entry that it cannot parse, and announces the others. A stored option reads as its words, as odhcpd and LuCI take it. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
+			"dns_service":            optionalComputedBool("Whether odhcpd announces the address of the router as IPv6 DNS server. Unset means true. It matters only without the uci option `dns`, which uapi does not model. A stored value other than `1`, `true`, `0` or `false` reads as the default, as odhcpd takes it. Needs uapi 4.2.0 or later."),
+			"domain":                 optionalComputedString("uci option domain."),
+			"dynamicdhcp":            optionalComputedBool("uci option dynamicdhcp."),
+			"force":                  optionalComputedBool("uci option force."),
+			"ignore":                 optionalComputedBool("uci option ignore."),
+			"interface":              schema.StringAttribute{Required: true, Description: "Network interface this entry applies to."},
+			"ipv6_only_preferred":    optionalInt64("Seconds that a DHCPv4 client that can work without IPv4 waits before it asks for an address again (RFC 8925). 0 or unset sends no such option. odhcpd raises 1 to 299 to 300, and LuCI takes 0 or 300 to 86400. odhcpd sends it only when it serves DHCPv4, which needs `maindhcp` of `uapi_dhcp_odhcpd`. dnsmasq ignores it. Needs uapi 4.2.0 or later."),
+			"leasetime":              optionalComputedString("uci option leasetime."),
+			"limit":                  optionalComputedInt64("uci option limit."),
+			"master":                 optionalComputedBool("Whether this interface is the upstream side from which odhcpd relays RA and DHCPv6 and proxies NDP to the other interfaces. `ra` and `dhcpv6` must be `relay` or `hybrid` here to relay. odhcpd sends no router advertisements of its own on such an interface. Unset means false. LuCI lets only one section set it, and uapi does not check that. A stored value other than `1`, `true`, `0` or `false` reads as the default, as odhcpd takes it. Needs uapi 4.2.0 or later."),
+			"max_preferred_lifetime": optionalString("Upper limit for the preferred lifetime of the prefixes that odhcpd announces: a number of seconds, or with a suffix `s`, `m`, `h`, `d` or `w`, or `infinite`. Unset gives `45m`. odhcpd raises a value below 60 seconds to 60, and takes the default for a value that it cannot parse. Needs uapi 4.2.0 or later."),
+			"max_valid_lifetime":     optionalString("Upper limit for the valid lifetime of the prefixes that odhcpd announces, in the form of `max_preferred_lifetime`. Unset gives `90m`. odhcpd lowers a preferred lifetime above the valid one to it. Needs uapi 4.2.0 or later."),
+			"ndproxy_routing":        optionalComputedBool("Whether odhcpd adds routes to the IPv6 neighbours that it proxies. Unset means true. It matters only with the uci option `ndp`, which uapi does not model. A stored value other than `1`, `true`, `0` or `false` reads as the default, as odhcpd takes it. Needs uapi 4.2.0 or later."),
+			"ndproxy_slave":          optionalComputedBool("Whether this interface is an external NDP proxy slave of odhcpd. Unset means false. It matters only with the uci option `ndp`, which uapi does not model. A stored value other than `1`, `true`, `0` or `false` reads as the default, as odhcpd takes it. Needs uapi 4.2.0 or later."),
+			"ntp":                    optionalComputedStringList("NTP servers that odhcpd announces, each an IPv4 address, an IPv6 address or a host name. It sends the IPv6 addresses and the names over DHCPv6, and the IPv4 addresses only over DHCPv4. Unset, a version of odhcpd after 2026-12-05 announces the address of the router when its NTP server serves the interface. uapi refuses `0.0.0.0` and `::`, for which odhcpd drops the whole interface. dnsmasq ignores it. Needs uapi 4.2.0 or later. Removing the field from the configuration keeps the entries on the router. Set it to `[]` to remove them."),
+			"ra":                     optionalComputedString("uci option ra."),
+			"ra_default":             optionalComputedInt64("uci option ra_default."),
+			"ra_flags":               optionalComputedStringList("Flags of the router advertisements: `managed-config` (clients ask for a DHCPv6 address), `other-config`, `home-agent`, or `none`, which LuCI writes when no flag is selected. The stock `lan` carries `managed-config` and `other-config`, and a PUT that left the field out removed them, so clients that follow the managed flag stopped asking DHCPv6. Unset reads null, which odhcpd takes as `other-config` only, and `none` sets no flag. Needs uapi 3.3.0 or later."),
+			"ra_hoplimit":            optionalInt64("Hop limit in the router advertisements of odhcpd. 0 or unset gives the hop limit of the interface. Needs uapi 4.2.0 or later."),
+			"ra_lifetime":            optionalInt64("Router lifetime in the router advertisements of odhcpd, in seconds. 0 says that this router is no default router. Unset gives 2700. odhcpd raises another value below `ra_maxinterval` to it. Some old hosts ignore a lifetime above 9000. dnsmasq ignores it and sends 7200. Needs uapi 4.2.0 or later."),
+			"ra_maxinterval":         optionalInt64("Longest time between two unsolicited router advertisements of odhcpd, in seconds. Unset gives 600. odhcpd raises a value below 4 to 4, and lowers one that is too large for a router lifetime. uapi refuses a value below 200 without a `ra_mininterval`, because odhcpd keeps the 200 of an unset one and then stops its periodic advertisements. Needs uapi 4.2.0 or later."),
+			"ra_mininterval":         optionalInt64("Shortest time between two unsolicited router advertisements of odhcpd, in seconds. Unset gives 200, whatever `ra_maxinterval` holds. odhcpd raises a value below 3 to 3, and lowers one above three quarters of `ra_maxinterval` to that. Needs uapi 4.2.0 or later."),
+			"ra_mtu":                 optionalInt64("MTU in the router advertisements of odhcpd. Unset gives the MTU of the interface, and odhcpd lowers a larger value to it. Needs uapi 4.2.0 or later."),
+			"ra_pref64":              optionalString("NAT64 prefix that odhcpd announces in its router advertisements (RFC 8781), such as `64:ff9b::/96`. RFC 8781 has only the lengths 96, 64, 56, 48, 40 and 32, and odhcpd announces no prefix of another length. LuCI takes any length. Unset announces none. Needs uapi 4.2.0 or later."),
+			"ra_preference":          optionalString("Preference of this router in its router advertisements, for a client that hears several routers: `low`, `medium` or `high`. Unset gives `medium`. odhcpd also takes `default`, which is `medium`, and gives `medium` for any other value. dnsmasq.init reads the option too, for the router advertisements that dnsmasq sends in place of odhcpd, and there any value that holds `high` or `low` is that preference. Needs uapi 4.2.0 or later."),
+			"ra_reachabletime":       optionalInt64("Reachable time in the router advertisements of odhcpd, in milliseconds: how long a client takes a neighbour as reachable after it confirmed it. 0 or unset leaves it unspecified. Needs uapi 4.2.0 or later."),
+			"ra_retranstime":         optionalInt64("Retransmission time in the router advertisements of odhcpd, in milliseconds: how long a client waits between two neighbour solicitations. 0 or unset leaves it unspecified. Needs uapi 4.2.0 or later."),
+			"ra_slaac":               optionalComputedBool("Whether the router advertisements offer SLAAC addressing. odhcpd.defaults writes it into the stock `lan`, and a PUT that left the field out removed it. Reads true when unset, as odhcpd takes unset. odhcpd reads only `1`, `true`, `0` and `false`, and takes true for any other stored value. Needs uapi 3.3.0 or later."),
+			"start":                  optionalComputedInt64("uci option start."),
 		},
 	}
 }
@@ -85,16 +125,36 @@ func (r *dhcpServerResource) body(ctx context.Context, m dhcpServerModel, diags 
 	putList(ctx, out, "dhcp_option", m.DhcpOption, diags.d)
 	putStr(out, "dhcpv4", m.Dhcpv4)
 	putStr(out, "dhcpv6", m.Dhcpv6)
+	putBool(out, "dhcpv6_pd", m.Dhcpv6Pd)
+	putInt64(out, "dhcpv6_pd_min_len", m.Dhcpv6PdMinLen)
+	putList(ctx, out, "dnr", m.Dnr, diags.d)
+	putBool(out, "dns_service", m.DnsService)
 	putStr(out, "domain", m.Domain)
 	putBool(out, "dynamicdhcp", m.Dynamicdhcp)
 	putBool(out, "force", m.Force)
 	putBool(out, "ignore", m.Ignore)
 	putStr(out, "interface", m.Interface)
+	putInt64(out, "ipv6_only_preferred", m.Ipv6OnlyPreferred)
 	putStr(out, "leasetime", m.Leasetime)
 	putInt64(out, "limit", m.Limit)
+	putBool(out, "master", m.Master)
+	putStr(out, "max_preferred_lifetime", m.MaxPreferredLifetime)
+	putStr(out, "max_valid_lifetime", m.MaxValidLifetime)
+	putBool(out, "ndproxy_routing", m.NdproxyRouting)
+	putBool(out, "ndproxy_slave", m.NdproxySlave)
+	putList(ctx, out, "ntp", m.Ntp, diags.d)
 	putStr(out, "ra", m.Ra)
 	putInt64(out, "ra_default", m.RaDefault)
 	putList(ctx, out, "ra_flags", m.RaFlags, diags.d)
+	putInt64(out, "ra_hoplimit", m.RaHoplimit)
+	putInt64(out, "ra_lifetime", m.RaLifetime)
+	putInt64(out, "ra_maxinterval", m.RaMaxinterval)
+	putInt64(out, "ra_mininterval", m.RaMininterval)
+	putInt64(out, "ra_mtu", m.RaMtu)
+	putStr(out, "ra_pref64", m.RaPref64)
+	putStr(out, "ra_preference", m.RaPreference)
+	putInt64(out, "ra_reachabletime", m.RaReachabletime)
+	putInt64(out, "ra_retranstime", m.RaRetranstime)
 	putBool(out, "ra_slaac", m.RaSlaac)
 	putInt64(out, "start", m.Start)
 	return out
@@ -106,16 +166,36 @@ func (r *dhcpServerResource) read(ctx context.Context, obj map[string]any, m *dh
 	m.DhcpOption = diags.list(listValKeepEmpty(ctx, obj, "dhcp_option", m.DhcpOption))
 	m.Dhcpv4 = strVal(obj, "dhcpv4")
 	m.Dhcpv6 = strVal(obj, "dhcpv6")
+	m.Dhcpv6Pd = boolVal(obj, "dhcpv6_pd")
+	m.Dhcpv6PdMinLen = int64Val(obj, "dhcpv6_pd_min_len")
+	m.Dnr = diags.list(listValKeepEmpty(ctx, obj, "dnr", m.Dnr))
+	m.DnsService = boolVal(obj, "dns_service")
 	m.Domain = strVal(obj, "domain")
 	m.Dynamicdhcp = boolVal(obj, "dynamicdhcp")
 	m.Force = boolVal(obj, "force")
 	m.Ignore = boolVal(obj, "ignore")
 	m.Interface = strVal(obj, "interface")
+	m.Ipv6OnlyPreferred = int64Val(obj, "ipv6_only_preferred")
 	m.Leasetime = strVal(obj, "leasetime")
 	m.Limit = int64Val(obj, "limit")
+	m.Master = boolVal(obj, "master")
+	m.MaxPreferredLifetime = strVal(obj, "max_preferred_lifetime")
+	m.MaxValidLifetime = strVal(obj, "max_valid_lifetime")
+	m.NdproxyRouting = boolVal(obj, "ndproxy_routing")
+	m.NdproxySlave = boolVal(obj, "ndproxy_slave")
+	m.Ntp = diags.list(listValKeepEmpty(ctx, obj, "ntp", m.Ntp))
 	m.Ra = strVal(obj, "ra")
 	m.RaDefault = int64Val(obj, "ra_default")
 	m.RaFlags = diags.list(listValKeepEmpty(ctx, obj, "ra_flags", m.RaFlags))
+	m.RaHoplimit = int64Val(obj, "ra_hoplimit")
+	m.RaLifetime = int64Val(obj, "ra_lifetime")
+	m.RaMaxinterval = int64Val(obj, "ra_maxinterval")
+	m.RaMininterval = int64Val(obj, "ra_mininterval")
+	m.RaMtu = int64Val(obj, "ra_mtu")
+	m.RaPref64 = strVal(obj, "ra_pref64")
+	m.RaPreference = strVal(obj, "ra_preference")
+	m.RaReachabletime = int64Val(obj, "ra_reachabletime")
+	m.RaRetranstime = int64Val(obj, "ra_retranstime")
 	m.RaSlaac = boolVal(obj, "ra_slaac")
 	m.Start = int64Val(obj, "start")
 }

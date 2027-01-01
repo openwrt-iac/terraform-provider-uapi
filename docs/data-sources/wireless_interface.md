@@ -27,6 +27,7 @@ data "uapi_wireless_interface" "example" {
 
 ### Read-Only
 
+- `bss_transition` (Boolean) Whether 802.11v BSS transition management is on, with which an access point asks a station to roam. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later.
 - `device` (List of String) Radios of this SSID, as `uapi_wireless_device` ids. A read gives a list, also for one radio that uci holds as a string. A list since provider 4.0.
 - `disabled` (Boolean) Whether the entry is disabled.
 - `encryption` (String) Encryption mode, such as `psk2`, `sae` or `owe`. A forced cipher follows a `+`, as LuCI writes it: `psk2+ccmp`. From uapi 3.5.0, a write of a WEP value (`wep`, `wep-open`, `wep-shared`) answers 422 unless the router sets WEP up, which needs the shell wifi-scripts. A stock image builds the ucode wifi-scripts, which give the daemon no WEP key, so the SSID would run without encryption.
@@ -37,7 +38,11 @@ data "uapi_wireless_interface" "example" {
 - `has_r0kh` (Boolean) Whether R0 key holders are configured (the entries are never returned).
 - `has_r1kh` (Boolean) Whether R1 key holders are configured (the entries are never returned).
 - `hidden` (Boolean) uci option hidden.
+- `ieee80211k` (Boolean) Whether 802.11k radio resource measurement of an access point is on. It turns on `rrm_neighbor_report` and `rrm_beacon_report`, unless one is set to false. Unset means false. Needs uapi 4.2.0 or later.
 - `ieee80211r` (Boolean) Whether 802.11r fast BSS transition is on, for roaming between the access points of one mobility domain. Defaults to false. Needs uapi 3.2.0 or later.
+- `ieee80211w` (Number) 802.11w management frame protection: 0 off, 1 optional, 2 required. It needs WPA2 or later. Unset, wifi-scripts takes 2 with `sae`, `owe`, `wpa3` and `wpa3-192`, 1 with `sae-mixed` and `wpa3-mixed`, and 1 on an access point with an EHT `htmode`, except with `sae-compat`. It takes 0 otherwise. The ucode wifi-scripts take 2 where that is the default, and for each access point on 6 GHz, whatever is stored. A read gives the stored number, and wifi-scripts stops the setup of the radio for one outside 0 to 2. Needs uapi 4.2.0 or later.
+- `ieee80211w_max_timeout` (Number) 802.11w association SA query maximum timeout of an access point, in time units of 1.024 ms, from 1 to 4294967295. Unset means 1000. It applies only with management frame protection. wifi-scripts stops the setup of the radio, with all its SSIDs, for a value outside the range on an enabled SSID, also without the protection, so uapi refuses such a value on an enabled SSID. Needs uapi 4.2.0 or later.
+- `ieee80211w_retry_timeout` (Number) 802.11w association SA query retry timeout of an access point, in time units of 1.024 ms, from 1 to 4294967295. Unset means 201. It applies only with management frame protection. wifi-scripts stops the setup of the radio, with all its SSIDs, for a value outside the range on an enabled SSID, also without the protection, so uapi refuses such a value on an enabled SSID. Needs uapi 4.2.0 or later.
 - `isolate` (Boolean) uci option isolate.
 - `key` (String, Sensitive) Always null; never returned by the API.
 - `managed` (Boolean) Whether the underlying uci section is uapi-managed.
@@ -45,14 +50,22 @@ data "uapi_wireless_interface" "example" {
 - `mode` (String) Operating mode: `ap`, `sta`, `adhoc`, `monitor` or `mesh`. A section without a mode reads null, and wifi-scripts sets up nothing for it. A read also gives `wds` or `ahdemo`, which wifi-scripts skips and uapi refuses in a write.
 - `nasid` (String) 802.11r NAS identifier of this access point. Needs uapi 3.2.0 or later.
 - `network` (List of String) Network interfaces that this SSID joins. A read gives a list, also for one network that uci holds as a string. A list since provider 4.0.
+- `ocv` (Number) Operating channel validation: 0 off, 1 on, 2 on with the workaround for stations that claim OCV and send no channel information. Unset means 0. It needs management frame protection, which the ucode wifi-scripts turn on as optional on an access point when it is off. uapi refuses 2 outside mode `ap`, as LuCI does, and answers 422 `conflict` to 1 and 2 when the daemon of the mode is built without OCV. In mode `sta` and `adhoc`, uapi refuses 1 and 2 while `ieee80211w` is 0, unless the encryption turns the protection on. Needs uapi 4.2.0 or later.
 - `pmk_r1_push` (Boolean) Whether the PMK-R1 is pushed to the other key holders instead of being pulled by them. Defaults to false. Needs uapi 3.2.0 or later.
+- `proxy_arp` (Boolean) Whether 802.11v proxy ARP is on: the access point answers ARP requests for its stations, which can then stay asleep. The ucode wifi-scripts also turn station isolation on with it, whatever `isolate` holds. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later.
 - `r0_key_lifetime` (Number) 802.11r lifetime of the PMK-R0 in minutes. Unset, hostapd uses 14 days (20160 minutes). 0 turns the timeout off. Needs uapi 3.2.0 or later.
 - `r0kh` (List of String, Sensitive) Always null; never returned by the API.
 - `r1_key_holder` (String) 802.11r R1 key holder id, 12 hex digits. Unset, hostapd derives it from the BSSID. Needs uapi 3.2.0 or later.
 - `r1kh` (List of String, Sensitive) Always null; never returned by the API.
 - `reassociation_deadline` (Number) 802.11r reassociation deadline in time units of 1.024 ms, from 1000 to 65535. Unset, OpenWrt uses 20000. Needs uapi 3.2.0 or later.
+- `rrm_beacon_report` (Boolean) Whether the 802.11k beacon report is on. Unset, it follows `ieee80211k`. True turns it on also with `ieee80211k` off. Needs uapi 4.2.0 or later.
+- `rrm_neighbor_report` (Boolean) Whether the 802.11k neighbor report is on. Unset, it follows `ieee80211k`. True turns it on also with `ieee80211k` off. Needs uapi 4.2.0 or later.
 - `runtime` (Attributes) Live iwinfo-derived runtime state (read-only). (see [below for nested schema](#nestedatt--runtime))
 - `ssid` (String) Network name that the access point broadcasts. A list that uci holds reads as its JSON text, such as `[ "home", "net" ]`, which hostapd broadcasts.
+- `time_advertisement` (Number) 802.11v time advertisement in management frames: 0 off, 2 the UTC time. Unset means 0. A read gives the number that wifi-scripts reads from the stored text. wifi-scripts stops the setup of the radio for a value other than 0 and 2. Needs uapi 4.2.0 or later.
+- `time_zone` (String) Local time zone that the access point advertises, as a POSIX TZ string such as `CET-1CEST,M3.5.0,M10.5.0/3`. LuCI shows it with `time_advertisement` 2. uapi takes 4 to 255 bytes, the lengths that hostapd takes, so it refuses `UTC` and takes `UTC0`. Needs uapi 4.2.0 or later.
+- `wnm_sleep_mode` (Boolean) Whether 802.11v WNM sleep mode is on, a longer sleep for stations. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later.
+- `wnm_sleep_mode_no_keys` (Boolean) Whether the access point sends no group key in the answer that ends a WNM sleep, a workaround for stations that take a key reinstallation there. It matters only with `wnm_sleep_mode`. Unset means false. It needs the full hostapd: a write that turns it on in mode `ap` answers 422 `conflict` when the hostapd of the router is built without it, as `hostapd -veap` tells. Needs uapi 4.2.0 or later.
 
 <a id="nestedatt--runtime"></a>
 ### Nested Schema for `runtime`

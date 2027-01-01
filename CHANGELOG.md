@@ -11,8 +11,51 @@ line). Format follows Keep a Changelog.
   section with `restapi_object` of Mastercard/restapi on the `/raw` passthrough of uapi,
   outside this provider. It lists the section types that uapi covers, the token scopes, and
   the settings that keep the plan stable (#88).
+- The options that uapi 4.2.0 adds, on the resources and data sources below. Each option
+  needs uapi 4.2.0 or later.
+  - uapi marks some options as owned by the caller. They are plain Optional, and
+    removing one from the configuration removes it from the router:
+    - `limit`, `limit_burst` and `log` of a firewall rule, redirect or NAT rule, and
+      `start_date`, `stop_date`, `start_time` and `stop_time` in their `match`.
+    - `log_limit` of a firewall rule, redirect or zone. A NAT rule has no `log_limit`.
+    - The `ra_*` numbers, `ra_preference`, `ra_pref64`, `max_preferred_lifetime`,
+      `max_valid_lifetime`, `dhcpv6_pd_min_len` and `ipv6_only_preferred` of a dhcp
+      server.
+    - `min_cache_ttl`, `max_cache_ttl`, `dnsforwardmax`, `ednspacket_max` and
+      `queryport` of `uapi_dhcp_dnsmasq`. Its first apply removes such an option that
+      the configuration does not set, such as the stock `ednspacket_max`, and warns
+      about it, because its plan does not show the removal.
+    - `ieee80211w`, `rrm_beacon_report`, `rrm_neighbor_report` and `time_zone` of a
+      wireless interface.
+  - Each other option is Optional and Computed, so a section that holds one keeps it,
+    and a configuration that does not set it plans no change. Set a list to `[]` to
+    remove its entries.
+  - `uapi_firewall_rule`, `uapi_firewall_redirect` and `uapi_firewall_nat`: `limit`,
+    `limit_burst` and `log`, and `log_limit` on the first two. In `match`: the schedule
+    `start_date`, `stop_date`, `start_time`, `stop_time`, `weekdays` and `utc_time`, and
+    `icmp_type` on a rule.
+  - `uapi_firewall_zone`: `masq6`, `masq_src`, `masq_dest`, `masq_allow_invalid`, `log`
+    and `log_limit`.
+  - `uapi_dhcp_server`: the router advertisement and DHCPv6 options of odhcpd, `ra_*`,
+    `max_preferred_lifetime`, `max_valid_lifetime`, `dhcpv6_pd`, `dhcpv6_pd_min_len`,
+    `master`, `ndproxy_routing`, `ndproxy_slave`, `dns_service`, `dnr`, `ntp` and
+    `ipv6_only_preferred`.
+  - `uapi_dhcp_dnsmasq`: 21 DNS options of the LuCI form, such as `strictorder`,
+    `min_cache_ttl`, `rebind_domain`, `interface` and `listen_address`.
+  - `uapi_dhcp_odhcpd`: `leasedir`.
+  - `uapi_wireless_interface`: the 802.11k, 802.11v and 802.11w options, such as
+    `ieee80211k`, `bss_transition`, `ieee80211w` and `ocv`.
+  - The data source `uapi_dhcp_leases6`: `self_generated`, true for an address that a
+    host registered with odhcpd (RFC 9686). The texts of `iaid`, `ia_type`, `hostname`
+    and `expires_at` describe such an address.
 
 ### Fixed
+- The provider updates a firewall rule, redirect, NAT rule or zone, and a dhcp server,
+  with a PUT, which removes each option that the request leaves out. On a stock
+  OpenWrt, an update of the rule Allow-Ping removed its `icmp_type`, so that the rule
+  then accepted every ICMP type, and an update of Allow-ICMPv6-Input removed its
+  `limit`. With uapi 4.2.0, a read gives these options, and an update sends `icmp_type`
+  back. If the configuration does not set `limit`, the plan shows its removal.
 - The description of `invalid_sections` on the data source `uapi_diagnostics` said that a
   write rejects each section in the list. Some errors come only from the validation sweep,
   and a write does not refuse a section for them. The description now says so, and gives

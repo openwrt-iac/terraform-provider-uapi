@@ -29,6 +29,8 @@ type labSingleModel struct {
 	ID         types.String `tfsdk:"id"`
 	Managed    types.Bool   `tfsdk:"managed"`
 	ETag       types.String `tfsdk:"etag"`
+	Clearable  types.String `tfsdk:"clearable"`
+	Clearlist  types.List   `tfsdk:"clearlist"`
 	Flag       types.Bool   `tfsdk:"flag"`
 	HasSecret  types.Bool   `tfsdk:"has_secret"`
 	Level      types.Int64  `tfsdk:"level"`
@@ -58,6 +60,8 @@ func (r *labSingleResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"id":         computedIDAttribute(),
 			"managed":    managedAttribute(),
 			"etag":       etagAttribute(),
+			"clearable":  optionalString("uci option clearable."),
+			"clearlist":  optionalStringList("uci option clearlist."),
 			"flag":       optionalComputedBool("uci option flag."),
 			"has_secret": schema.BoolAttribute{Computed: true, Description: "uci option has_secret."},
 			"level":      optionalComputedInt64("uci option level."),
@@ -76,6 +80,8 @@ func (r *labSingleResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 
 func (r *labSingleResource) body(ctx context.Context, m labSingleModel, diags *diagsink, create bool) map[string]any {
 	out := map[string]any{}
+	putStr(out, "clearable", m.Clearable)
+	putList(ctx, out, "clearlist", m.Clearlist, diags.d)
 	putBool(out, "flag", m.Flag)
 	putInt64(out, "level", m.Level)
 	if create {
@@ -96,6 +102,8 @@ func (r *labSingleResource) body(ctx context.Context, m labSingleModel, diags *d
 func (r *labSingleResource) read(ctx context.Context, obj map[string]any, m *labSingleModel, diags *diagsink) {
 	m.ID = strVal(obj, "id")
 	m.Managed = boolVal(obj, "managed")
+	m.Clearable = strVal(obj, "clearable")
+	m.Clearlist = diags.list(listValKeepEmpty(ctx, obj, "clearlist", m.Clearlist))
 	m.Flag = boolVal(obj, "flag")
 	m.HasSecret = boolValDefault(obj, "has_secret")
 	m.Level = int64Val(obj, "level")
@@ -110,6 +118,8 @@ func (r *labSingleResource) read(ctx context.Context, obj map[string]any, m *lab
 	// wgname is create-only: preserve the planned value (the API never returns it).
 }
 
+var labSingleClearKeys = []string{"clearable", "clearlist"}
+
 func (r *labSingleResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan labSingleModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -122,11 +132,18 @@ func (r *labSingleResource) Create(ctx context.Context, req resource.CreateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	obj, etag, err := r.client.Patch(ctx, labSinglePath, body, "")
+	cur, curETag, _, err := r.client.GetObject(ctx, labSinglePath)
 	if err != nil {
 		writeErr(&resp.Diagnostics, "configuring", "lab single", err)
 		return
 	}
+	cleared := clearOmitted(body, cur, labSingleClearKeys)
+	obj, etag, err := r.client.Patch(ctx, labSinglePath, body, curETag)
+	if err != nil {
+		writeErr(&resp.Diagnostics, "configuring", "lab single", err)
+		return
+	}
+	warnClearedOnCreate(cleared, cur, "lab single", &resp.Diagnostics)
 	r.read(ctx, obj, &plan, ds)
 	plan.ETag = types.StringValue(etag)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -166,6 +183,7 @@ func (r *labSingleResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
+	clearOmitted(body, r.body(ctx, state, ds, false), labSingleClearKeys)
 	obj, etag, err := r.client.Patch(ctx, labSinglePath, body, state.ETag.ValueString())
 	if err != nil {
 		writeErr(&resp.Diagnostics, "updating", "lab single", err)
